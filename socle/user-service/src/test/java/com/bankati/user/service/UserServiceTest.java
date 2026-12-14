@@ -42,7 +42,7 @@ class UserServiceTest {
 
     private final AuthenticatedUser admin = new AuthenticatedUser(UUID.randomUUID(), Role.ADMIN);
     private final AuthenticatedUser agent = new AuthenticatedUser(UUID.randomUUID(), Role.AGENT);
-
+    private final AuthenticatedUser client = new AuthenticatedUser(UUID.randomUUID(), Role.CLIENT);
     @BeforeEach
     void setUp() {
         userService = new UserService(userRepository, passwordEncoder, passwordGenerator, new UserMapper());
@@ -78,6 +78,39 @@ class UserServiceTest {
     void agent_cannot_create_an_admin() {
         assertThatThrownBy(() -> userService.createUser(request("0633333333", Role.ADMIN), agent))
                 .isInstanceOf(ForbiddenOperationException.class);
+        verify(userRepository, never()).save(any());
+    }
+    @Test
+    void agent_cannot_create_an_agent() {
+        assertThatThrownBy(() ->
+                userService.createUser(request("0666666666", Role.AGENT), agent))
+                .isInstanceOf(ForbiddenOperationException.class);
+
+        verify(userRepository, never()).save(any());
+    }
+    @Test
+    void client_cannot_create_a_client() {
+        assertThatThrownBy(() ->
+                userService.createUser(request("0677777777", Role.CLIENT), client))
+                .isInstanceOf(ForbiddenOperationException.class);
+
+        verify(userRepository, never()).save(any());
+    }
+    @Test
+    void client_cannot_create_an_agent() {
+        assertThatThrownBy(() ->
+                userService.createUser(request("0688888888", Role.AGENT), client))
+                .isInstanceOf(ForbiddenOperationException.class);
+
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void client_cannot_create_an_admin() {
+        assertThatThrownBy(() ->
+                userService.createUser(request("0699999999", Role.ADMIN), client))
+                .isInstanceOf(ForbiddenOperationException.class);
+
         verify(userRepository, never()).save(any());
     }
 
