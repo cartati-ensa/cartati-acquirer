@@ -18,6 +18,14 @@ import org.springframework.test.web.servlet.MvcResult;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import com.bankati.user.domain.User;
+import com.bankati.user.domain.Role;
+import com.bankati.user.domain.UserStatus;
+import com.bankati.user.repository.UserRepository;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+
+
 /**
  * Parcours complet dans le service :
  * connexion de l'administrateur initial, changement de mot de passe obligatoire,
@@ -37,6 +45,133 @@ class AuthFlowIntegrationTest {
     private MockMvc mvc;
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+    @Test
+    void account_is_blocked_after_five_failed_logins() throws Exception {
+
+        String phone = "0611111111";
+        String password = "Test-Password-2026";
+
+        User user = User.create(
+                phone,
+                "Test",
+                "Lockout",
+                null,
+                "TEST-CFL19-01",
+                Role.CLIENT,
+                passwordEncoder.encode(password),
+                null
+        );
+
+        userRepository.save(user);
+
+        // Cinq tentatives avec un mauvais mot de passe
+        for (int i = 1; i <= 5; i++) {
+
+            mvc.perform(post("/api/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                {"phoneNumber": "%s", "password": "incorrect"}
+                                """.formatted(phone)))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code")
+                            .value("INVALID_CREDENTIALS"));
+
+            User updatedUser = userRepository
+                    .findByPhoneNumber(phone)
+                    .orElseThrow();
+
+            assertThat(updatedUser.getFailedLoginAttempts())
+                    .isEqualTo(i);
+
+            assertThat(updatedUser.getStatus())
+                    .isEqualTo(i == 5
+                            ? UserStatus.BLOCKED
+                            : UserStatus.ACTIVE);
+        }
+
+        // Même avec le bon mot de passe, la connexion est refusée
+        mvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {"phoneNumber": "%s", "password": "%s"}
+                            """.formatted(phone, password)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code")
+                        .value("ACCOUNT_BLOCKED"));
+    }
+    @Test
+    void successful_login_resets_failed_login_counter() throws Exception {
+
+        String phone = "0622222222";
+        String password = "Test-Password-2026";
+
+        User user = User.create(
+                phone,
+                "Test",
+                "Reset",
+                null,
+                "TEST-CFL19-02",
+                Role.CLIENT,
+                passwordEncoder.encode(password),
+                null
+        );
+
+        userRepository.save(user);
+
+        // Trois tentatives échouées
+        for (int i = 0; i < 3; i++) {
+
+            mvc.perform(post("/api/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                {"phoneNumber": "%s", "password": "incorrect"}
+                                """.formatted(phone)))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code")
+                            .value("INVALID_CREDENTIALS"));
+        }
+
+        User updatedUser = userRepository
+                .findByPhoneNumber(phone)
+                .orElseThrow();
+
+        assertThat(updatedUser.getFailedLoginAttempts())
+                .isEqualTo(3);
+
+        // Connexion réussie
+        login(phone, password);
+
+        updatedUser = userRepository
+                .findByPhoneNumber(phone)
+                .orElseThrow();
+
+        assertThat(updatedUser.getFailedLoginAttempts())
+                .isZero();
+
+        assertThat(updatedUser.getStatus())
+                .isEqualTo(UserStatus.ACTIVE);
+
+        // Un nouvel échec doit repartir de 1
+        mvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {"phoneNumber": "%s", "password": "incorrect"}
+                            """.formatted(phone)))
+                .andExpect(status().isUnauthorized());
+
+        updatedUser = userRepository
+                .findByPhoneNumber(phone)
+                .orElseThrow();
+
+        assertThat(updatedUser.getFailedLoginAttempts())
+                .isEqualTo(1);
+    }
 
     @Test
     void full_onboarding_flow() throws Exception {

@@ -23,7 +23,7 @@ import jakarta.persistence.Version;
 @Entity
 @Table(name = "users")
 public class User {
-
+    private static final int MAX_FAILED_LOGINS = 5;
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -59,6 +59,10 @@ public class User {
 
     @Column(name = "must_change_password", nullable = false)
     private boolean mustChangePassword;
+
+    @Column(name = "failed_login_attempts", nullable = false,
+            columnDefinition = "integer default 0")
+    private int failedLoginAttempts = 0;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -105,6 +109,21 @@ public class User {
         return status == UserStatus.BLOCKED;
     }
 
+    public void registerFailedLogin() {
+        if (isBlocked()) {
+            return;
+        }
+
+        this.failedLoginAttempts++;
+
+        if (this.failedLoginAttempts >= MAX_FAILED_LOGINS) {
+            block();
+        }
+    }
+
+    public void resetFailedLogins() {
+        this.failedLoginAttempts = 0;
+    }
     public UUID getId() {
         return id;
     }
@@ -151,5 +170,9 @@ public class User {
 
     public UUID getCreatedBy() {
         return createdBy;
+    }
+
+    public int getFailedLoginAttempts() {
+        return failedLoginAttempts;
     }
 }
