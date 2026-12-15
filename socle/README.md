@@ -126,10 +126,5 @@ cela supprimerait les données.
   fichier `.env` seul ne met pas à jour les identifiants en base.
   Utiliser les identifiants existants ou les mettre à jour dans PostgreSQL.
   Ne pas supprimer le volume afin de préserver les données.
-  ```bash
-  docker compose exec postgres psql -U "$DB_USERNAME" -d bankati_users -c '\du'
-  ```
-  puis aligner `DB_USERNAME`/`DB_PASSWORD` sur les identifiants réels du volume, ou créer le rôle
-  manquant. Ne pas supprimer le volume.
 - **Impossible de se connecter** : `ADMIN_PHONE`/`ADMIN_PASSWORD` non définis au premier démarrage.
 - **Swagger introuvable sur `:8080`** : utiliser `:8081`.
