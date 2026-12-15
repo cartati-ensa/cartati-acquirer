@@ -1,0 +1,10 @@
+# Jamais de secrets ni de fichiers locaux dans les images
+.env
+**/.env
+.git
+**/target
+**/.idea
+**/*.iml
+**/node_modules
+**/.angular
+**/dist
