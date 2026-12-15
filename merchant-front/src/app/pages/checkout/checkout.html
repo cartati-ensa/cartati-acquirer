@@ -1,0 +1,110 @@
+<section class="checkout">
+  <h1>Paiement</h1>
+  <p class="summary">
+    Montant à payer : <strong data-testid="amount">{{ formatMad(cart.totalCents()) }}</strong>
+    @if (cart.totalCents() === 0 && step() === 'form') {
+      <span class="muted"> — panier vide, <a routerLink="/">retour à la boutique</a></span>
+    }
+  </p>
+
+  @switch (step()) {
+    @case ('form') {
+      @if (technicalError()) {
+        <p class="alert alert-warn" role="alert">{{ technicalError() }}</p>
+      }
+      <form [formGroup]="form" (ngSubmit)="pay()" autocomplete="on" novalidate>
+        <label>
+          Numéro de carte
+          <input formControlName="cardNumber" inputmode="numeric" autocomplete="cc-number"
+                 placeholder="4000 0000 0000 0010" maxlength="23" (input)="onCardInput($event)" data-testid="pan" />
+          @if (form.controls.cardNumber.touched && form.controls.cardNumber.invalid) {
+            <small class="error">Numéro de carte invalide.</small>
+          }
+        </label>
+        <div class="two">
+          <label>
+            Expiration (MM/AA)
+            <input formControlName="expiry" inputmode="numeric" autocomplete="cc-exp" placeholder="12/30"
+                   maxlength="5" data-testid="expiry" />
+            @if (form.controls.expiry.touched && form.controls.expiry.invalid) {
+              <small class="error">Date invalide ou expirée.</small>
+            }
+          </label>
+          <label>
+            CVV
+            <input formControlName="cvv" type="password" inputmode="numeric" autocomplete="cc-csc"
+                   placeholder="123" maxlength="3" data-testid="cvv" />
+            @if (form.controls.cvv.touched && form.controls.cvv.invalid) {
+              <small class="error">3 chiffres.</small>
+            }
+          </label>
+        </div>
+        <button type="submit" [disabled]="cart.totalCents() === 0" data-testid="pay">
+          Payer {{ formatMad(cart.totalCents()) }}
+        </button>
+      </form>
+
+      @if (useMock) {
+        <details class="test-cards">
+          <summary>Cartes de test (mode démo, aucun appel réseau)</summary>
+          <ul>
+            @for (card of testCards; track card.pan) {
+              <li>
+                <button type="button" class="link" (click)="useTestCard(card.pan)">{{ card.pan }}</button>
+                — {{ card.scenario }}
+              </li>
+            }
+          </ul>
+          <p class="muted">CVV « 000 » = refus pour suspicion de fraude.</p>
+        </details>
+      }
+    }
+
+    @case ('processing') {
+      <p class="processing" role="status" data-testid="processing">Paiement en cours… ne fermez pas la page.</p>
+    }
+
+    @case ('otp') {
+      <form [formGroup]="otpForm" (ngSubmit)="sendOtp()" class="otp" novalidate>
+        <p>Votre banque demande une confirmation. Saisissez le code à 6 chiffres affiché dans votre application bancaire.</p>
+        @if (otpError()) {
+          <p class="alert alert-error" role="alert">{{ otpError() }}</p>
+        }
+        <label>
+          Code de vérification
+          <input formControlName="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-testid="otp" />
+        </label>
+        <button type="submit" data-testid="send-otp">Valider</button>
+      </form>
+    }
+
+    @case ('result') {
+      @if (result(); as res) {
+        @switch (res.status) {
+          @case ('AUTORISEE') {
+            <div class="alert alert-ok" role="status" data-testid="result-ok">
+              <h2>Paiement accepté</h2>
+              <p>{{ formatMad(res.amountCents) }} — carte {{ displayCard() }}</p>
+              <p class="muted">Autorisation {{ res.authorizationCode }} · transaction {{ res.transactionId }}</p>
+            </div>
+            <button type="button" (click)="newOrder()">Nouvelle commande</button>
+          }
+          @case ('EN_ATTENTE') {
+            <div class="alert alert-warn" role="status" data-testid="result-pending">
+              <h2>Paiement en attente</h2>
+              <p>Votre banque n’a pas encore répondu. Le paiement n’est pas confirmé : nous vérifions son état…</p>
+            </div>
+          }
+          @default {
+            <div class="alert alert-error" role="alert" data-testid="result-ko">
+              <h2>{{ res.status === 'ANNULEE' ? 'Paiement annulé' : 'Paiement refusé' }}</h2>
+              <p>{{ declineMessage(res.declineCode) }}</p>
+              <p class="muted">Transaction {{ res.transactionId }}</p>
+            </div>
+            <button type="button" (click)="retry()" data-testid="retry">Réessayer</button>
+          }
+        }
+      }
+    }
+  }
+</section>

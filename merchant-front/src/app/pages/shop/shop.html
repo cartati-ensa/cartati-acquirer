@@ -1,0 +1,38 @@
+<section class="layout">
+  <div class="catalog">
+    <h1>Boutique</h1>
+    <div class="grid">
+      @for (product of products; track product.id) {
+        <article class="card">
+          <h2>{{ product.name }}</h2>
+          <p class="muted">{{ product.description }}</p>
+          <div class="row">
+            <strong>{{ formatMad(product.priceCents) }}</strong>
+            <button type="button" (click)="add(product)" [attr.data-testid]="'add-' + product.id">Ajouter</button>
+          </div>
+        </article>
+      }
+    </div>
+  </div>
+
+  <aside class="cart">
+    <h2>Panier</h2>
+    @if (cart.items().length === 0) {
+      <p class="muted">Votre panier est vide.</p>
+    } @else {
+      <ul>
+        @for (line of cart.items(); track line.product.id) {
+          <li>
+            <span>{{ line.quantity }} × {{ line.product.name }}</span>
+            <span class="line-actions">
+              {{ formatMad(line.product.priceCents * line.quantity) }}
+              <button type="button" class="link" (click)="cart.remove(line.product.id)" aria-label="Retirer">−</button>
+            </span>
+          </li>
+        }
+      </ul>
+      <p class="total">Total <strong data-testid="cart-total">{{ formatMad(cart.totalCents()) }}</strong></p>
+      <a class="button" routerLink="/paiement" data-testid="checkout">Payer</a>
+    }
+  </aside>
+</section>

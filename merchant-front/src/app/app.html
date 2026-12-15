@@ -1,0 +1,10 @@
+<header class="topbar">
+  <a routerLink="/" class="brand">{{ merchantName }}</a>
+  @if (useMock) {
+    <span class="badge" title="API de paiement simulée (CFL-35 pas encore disponible)">mode démo</span>
+  }
+  <a routerLink="/paiement" class="cart-link">Panier ({{ cart.count() }})</a>
+</header>
+<main>
+  <router-outlet />
+</main>
