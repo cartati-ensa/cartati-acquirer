@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,10 +18,12 @@ import com.bankati.user.exception.InvalidCredentialsException;
 import com.bankati.user.exception.InvalidPasswordChangeException;
 import com.bankati.user.repository.UserRepository;
 
+import com.bankati.user.security.JwtService;
+
 /**
  * Vérification des identifiants et changement de mot de passe.
  *
- * Version 0 : la connexion vérifie le mot de passe mais n'émet aucun token.
+ * CFL-32 : la connexion émet désormais un JWT signé.
  */
 @Service
 @Transactional(readOnly = true)
@@ -30,10 +33,12 @@ public class AuthService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
 
-    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtService jwtService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
     }
 
     @Transactional(noRollbackFor = InvalidCredentialsException.class)
@@ -61,13 +66,16 @@ public class AuthService {
         // Connexion réussie : remise à zéro du compteur
         user.resetFailedLogins();
 
-        log.info("Connexion réussie id={} role={}",
-                user.getId(), user.getRole());
+        MDC.put("userId", user.getId().toString());
+        log.info("Connexion réussie role={}", user.getRole());
+
+        String token = jwtService.generateToken(user.getId(), user.getRole(), user.isMustChangePassword());
 
         return new LoginResponse(
                 user.getId(),
                 user.getRole(),
-                user.isMustChangePassword());
+                user.isMustChangePassword(),
+                token);
     }
 
     @Transactional
