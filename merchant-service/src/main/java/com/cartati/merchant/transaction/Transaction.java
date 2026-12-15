@@ -31,7 +31,7 @@ public class Transaction {
     private String currency;
 
     @Column(name = "masked_pan", nullable = false)
-    private String maskedPan;                // ex. 4111********1111
+    private String maskedPan;                // 6 + 4 chiffres (contrats A→B / B→C), ex. 411111******1111
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
