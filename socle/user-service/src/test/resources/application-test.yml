@@ -15,3 +15,7 @@ bankati:
   bootstrap:
     admin-phone: "0600000000"
     admin-password: Admin-Initial-2026
+  jwt:
+    secret: test-secret-key-for-unit-tests-only-32chars
+    expiration-seconds: 3600
+    password-change-expiration-seconds: 600
