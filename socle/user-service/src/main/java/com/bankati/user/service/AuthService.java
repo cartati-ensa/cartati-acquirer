@@ -66,8 +66,14 @@ public class AuthService {
         // Connexion réussie : remise à zéro du compteur
         user.resetFailedLogins();
 
+        // userId dans le MDC le temps de ce log uniquement : sinon il reste sur le thread
+        // et apparaît dans les logs de la requête suivante (pool de threads Tomcat)
         MDC.put("userId", user.getId().toString());
-        log.info("Connexion réussie role={}", user.getRole());
+        try {
+            log.info("Connexion réussie role={}", user.getRole());
+        } finally {
+            MDC.remove("userId");
+        }
 
         String token = jwtService.generateToken(user.getId(), user.getRole(), user.isMustChangePassword());
 

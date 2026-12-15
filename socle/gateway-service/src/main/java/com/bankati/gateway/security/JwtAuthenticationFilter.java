@@ -21,7 +21,7 @@ import java.util.List;
  * CFL-33 – Filtre JWT global.
  *
  * Pour chaque requête :
- * 1. Supprime X-User-Id envoyé par le client (ne jamais faire confiance à l'appelant).
+ * 1. Supprime X-User-Id et X-User-Role envoyés par le client (ne jamais faire confiance à l'appelant).
  * 2. Laisse passer les routes publiques sans token (login).
  * 3. Pour toutes les autres routes : vérifie le JWT dans Authorization: Bearer <token>.
  * 4. Injecte X-User-Id et X-User-Role extraits du token vérifié.
@@ -52,14 +52,18 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String path = exchange.getRequest().getURI().getPath();
 
-        // Étape 1 : toujours supprimer X-User-Id du client
+        // Étape 1 : toujours supprimer les en-têtes d'identité venant du client
         ServerHttpRequest sanitized = exchange.getRequest().mutate()
-                .headers(h -> h.remove(USER_ID_HEADER))
+                .headers(h -> {
+                    h.remove(USER_ID_HEADER);
+                    h.remove(USER_ROLE_HEADER);
+                })
                 .build();
         exchange = exchange.mutate().request(sanitized).build();
 
-        // Étape 2 : routes publiques → pas de vérification JWT
-        if (PUBLIC_PATHS.stream().anyMatch(path::startsWith)) {
+        // Étape 2 : routes publiques → pas de vérification JWT.
+        // Égalité stricte : avec startsWith, "/api/auth/login/../users" ou "/api/auth/loginX" passeraient sans token.
+        if (PUBLIC_PATHS.contains(path)) {
             return chain.filter(exchange);
         }
 
@@ -86,7 +90,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
 
         // Étape 4 : token mustChangePassword → seul /api/auth/change-password est autorisé
         Boolean mustChangePassword = claims.get("mustChangePassword", Boolean.class);
-        if (Boolean.TRUE.equals(mustChangePassword) && !path.startsWith(CHANGE_PASSWORD_PATH)) {
+        if (Boolean.TRUE.equals(mustChangePassword) && !CHANGE_PASSWORD_PATH.equals(path)) {
             exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
             return exchange.getResponse().setComplete();
         }
