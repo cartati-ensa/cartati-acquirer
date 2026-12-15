@@ -1,0 +1,10 @@
+.checkout { max-width: 480px; margin: 0 auto; }
+form { display: grid; gap: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
+label { display: grid; gap: 6px; font-weight: 500; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.error { color: var(--danger); font-weight: 400; }
+.summary { margin-bottom: 16px; }
+.processing { padding: 24px; text-align: center; }
+.test-cards { margin-top: 16px; font-size: 0.9rem; }
+.test-cards ul { padding-left: 18px; }
+.otp p { margin: 0; }

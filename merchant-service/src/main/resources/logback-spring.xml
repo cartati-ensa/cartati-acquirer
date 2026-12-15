@@ -7,9 +7,9 @@
 -->
 <configuration>
     <conversionRule conversionWord="maskedMsg"
-                    converterClass="com.cartati.merchant.masking.MaskingMessageConverter"/>
+                    class="com.cartati.merchant.masking.MaskingMessageConverter"/>
     <conversionRule conversionWord="maskedEx"
-                    converterClass="com.cartati.merchant.masking.MaskingThrowableConverter"/>
+                    class="com.cartati.merchant.masking.MaskingThrowableConverter"/>
 
     <!-- Défini avant defaults.xml pour remplacer le format par défaut de Spring Boot -->
     <property name="CONSOLE_LOG_PATTERN"
