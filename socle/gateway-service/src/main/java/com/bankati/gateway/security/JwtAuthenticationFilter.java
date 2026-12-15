@@ -1,0 +1,112 @@
+package com.bankati.gateway.security;
+
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import org.springframework.cloud.gateway.filter.GatewayFilterChain;
+import org.springframework.cloud.gateway.filter.GlobalFilter;
+import org.springframework.core.Ordered;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
+
+import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+/**
+ * CFL-33 – Filtre JWT global.
+ *
+ * Pour chaque requête :
+ * 1. Supprime X-User-Id envoyé par le client (ne jamais faire confiance à l'appelant).
+ * 2. Laisse passer les routes publiques sans token (login).
+ * 3. Pour toutes les autres routes : vérifie le JWT dans Authorization: Bearer <token>.
+ * 4. Injecte X-User-Id et X-User-Role extraits du token vérifié.
+ * 5. Rejette avec 401 si token absent, invalide ou expiré.
+ * 6. Rejette avec 403 si token mustChangePassword=true et route != /api/auth/change-password.
+ */
+@Component
+public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
+
+    private static final String USER_ID_HEADER = "X-User-Id";
+    private static final String USER_ROLE_HEADER = "X-User-Role";
+    private static final String AUTHORIZATION_HEADER = "Authorization";
+    private static final String BEARER_PREFIX = "Bearer ";
+
+    private static final List<String> PUBLIC_PATHS = List.of(
+            "/api/auth/login"
+    );
+
+    private static final String CHANGE_PASSWORD_PATH = "/api/auth/change-password";
+
+    private final JwtGatewayProperties properties;
+
+    public JwtAuthenticationFilter(JwtGatewayProperties properties) {
+        this.properties = properties;
+    }
+
+    @Override
+    public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+        String path = exchange.getRequest().getURI().getPath();
+
+        // Étape 1 : toujours supprimer X-User-Id du client
+        ServerHttpRequest sanitized = exchange.getRequest().mutate()
+                .headers(h -> h.remove(USER_ID_HEADER))
+                .build();
+        exchange = exchange.mutate().request(sanitized).build();
+
+        // Étape 2 : routes publiques → pas de vérification JWT
+        if (PUBLIC_PATHS.stream().anyMatch(path::startsWith)) {
+            return chain.filter(exchange);
+        }
+
+        // Étape 3 : extraire le token
+        String authHeader = exchange.getRequest().getHeaders().getFirst(AUTHORIZATION_HEADER);
+        if (authHeader == null || !authHeader.startsWith(BEARER_PREFIX)) {
+            exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+            return exchange.getResponse().setComplete();
+        }
+
+        String token = authHeader.substring(BEARER_PREFIX.length());
+
+        Claims claims;
+        try {
+            claims = Jwts.parser()
+                    .verifyWith(secretKey())
+                    .build()
+                    .parseSignedClaims(token)
+                    .getPayload();
+        } catch (JwtException e) {
+            exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+            return exchange.getResponse().setComplete();
+        }
+
+        // Étape 4 : token mustChangePassword → seul /api/auth/change-password est autorisé
+        Boolean mustChangePassword = claims.get("mustChangePassword", Boolean.class);
+        if (Boolean.TRUE.equals(mustChangePassword) && !path.startsWith(CHANGE_PASSWORD_PATH)) {
+            exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
+            return exchange.getResponse().setComplete();
+        }
+
+        // Étape 5 : injecter l'identité vérifiée dans les headers
+        ServerHttpRequest enriched = exchange.getRequest().mutate()
+                .header(USER_ID_HEADER, claims.getSubject())
+                .header(USER_ROLE_HEADER, claims.get("role", String.class))
+                .build();
+
+        return chain.filter(exchange.mutate().request(enriched).build());
+    }
+
+    @Override
+    public int getOrder() {
+        // Après CorrelationIdFilter (HIGHEST_PRECEDENCE) mais avant le routage
+        return Ordered.HIGHEST_PRECEDENCE + 1;
+    }
+
+    private SecretKey secretKey() {
+        return Keys.hmacShaKeyFor(properties.getSecret().getBytes(StandardCharsets.UTF_8));
+    }
+}

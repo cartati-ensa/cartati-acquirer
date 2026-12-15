@@ -21,8 +21,16 @@ eureka:
     service-url:
       defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
 
+bankati:
+  jwt:
+    secret: ${JWT_SECRET}
+
 management:
   endpoints:
     web:
       exposure:
         include: health
+
+logging:
+  pattern:
+    level: "%5p [%X{correlationId:-}]"
