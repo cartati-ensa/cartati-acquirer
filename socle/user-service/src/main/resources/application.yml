@@ -23,6 +23,10 @@ bankati:
   bootstrap:
     admin-phone: ${ADMIN_PHONE:}
     admin-password: ${ADMIN_PASSWORD:}
+  jwt:
+    secret: ${JWT_SECRET}
+    expiration-seconds: ${JWT_EXPIRATION_SECONDS:3600}
+    password-change-expiration-seconds: ${JWT_PASSWORD_CHANGE_EXPIRATION_SECONDS:600}
 
 management:
   endpoints:
@@ -32,5 +36,4 @@ management:
 
 logging:
   pattern:
-    # Affiche l'identifiant de corrélation transmis par la Gateway sur chaque ligne
-    level: "%5p [%X{correlationId:-}]"
+    level: "%5p [%X{correlationId:-}] [%X{userId:-}]"
