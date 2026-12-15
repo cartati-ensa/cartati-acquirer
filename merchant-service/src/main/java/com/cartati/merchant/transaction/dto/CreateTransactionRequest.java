@@ -8,7 +8,7 @@ public record CreateTransactionRequest(
     @NotBlank String merchantId,
     @NotBlank String orderReference,
     @Positive long amountCents,
-    @NotBlank @Pattern(regexp = "[A-Z]{3}") String currency,
+    @NotBlank @Pattern(regexp = "MAD", message = "seule la devise MAD est acceptée") String currency,
     @NotBlank @Pattern(regexp = "\\d{13,19}") String cardNumber) {
 
     @Override public String toString() {            // ne JAMAIS logger le PAN complet

@@ -32,7 +32,7 @@ class TransactionControllerTest {
     @Test
     void post_valide_retourne_201() throws Exception {
         TransactionResponse response = new TransactionResponse(
-            "uuid-123", "M1", "CMD-001", 1500, "MAD", "4111********1111",
+            "uuid-123", "M1", "CMD-001", 1500, "MAD", "411111******1111",
             TransactionStatus.EN_ATTENTE, null, Instant.parse("2026-12-15T10:00:00Z"));
         when(service.create(any())).thenReturn(response);
 
@@ -41,7 +41,7 @@ class TransactionControllerTest {
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.transactionId").value("uuid-123"))
             .andExpect(jsonPath("$.status").value("EN_ATTENTE"))
-            .andExpect(jsonPath("$.maskedPan").value("4111********1111"))
+            .andExpect(jsonPath("$.maskedPan").value("411111******1111"))
             .andExpect(jsonPath("$.cardNumber").doesNotExist());
     }
 
@@ -58,6 +58,24 @@ class TransactionControllerTest {
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
                 .content(json(-100, "MAD", "4111111111111111")))
             .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void devise_autre_que_MAD_retourne_400() throws Exception {
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                .content(json(1500, "USD", "4111111111111111")))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void conflit_d_idempotence_retourne_409() throws Exception {
+        when(service.create(any())).thenThrow(new IdempotencyConflictException("M1", "CMD-001"));
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                .content(json(9900, "MAD", "4111111111111111")))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("IDEMPOTENCY_CONFLICT"));
     }
 
     @Test

@@ -16,6 +16,3 @@ node_modules/
 dist/
 .angular/
 www/
-
-#Docker
-docker-compose.yml
