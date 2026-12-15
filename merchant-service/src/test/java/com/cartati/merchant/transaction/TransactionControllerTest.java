@@ -1,0 +1,76 @@
+package com.cartati.merchant.transaction;
+
+import com.cartati.merchant.transaction.dto.TransactionResponse;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import java.time.Instant;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@WebMvcTest(TransactionController.class)
+class TransactionControllerTest {
+
+    @Autowired MockMvc mockMvc;
+    @MockBean TransactionService service;
+
+    private static final String URL = "/api/transactions";
+
+    private String json(long amount, String currency, String card) {
+        return """
+            {"merchantId":"M1","orderReference":"CMD-001",
+             "amountCents":%d,"currency":"%s","cardNumber":"%s"}
+            """.formatted(amount, currency, card);
+    }
+
+    @Test
+    void post_valide_retourne_201() throws Exception {
+        TransactionResponse response = new TransactionResponse(
+            "uuid-123", "M1", "CMD-001", 1500, "MAD", "4111********1111",
+            TransactionStatus.EN_ATTENTE, null, Instant.parse("2026-12-15T10:00:00Z"));
+        when(service.create(any())).thenReturn(response);
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                .content(json(1500, "MAD", "4111111111111111")))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.transactionId").value("uuid-123"))
+            .andExpect(jsonPath("$.status").value("EN_ATTENTE"))
+            .andExpect(jsonPath("$.maskedPan").value("4111********1111"))
+            .andExpect(jsonPath("$.cardNumber").doesNotExist());
+    }
+
+    @Test
+    void montant_zero_retourne_400() throws Exception {
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                .content(json(0, "MAD", "4111111111111111")))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void montant_negatif_retourne_400() throws Exception {
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                .content(json(-100, "MAD", "4111111111111111")))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void devise_invalide_retourne_400() throws Exception {
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                .content(json(1500, "mad", "4111111111111111")))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void numero_de_carte_invalide_retourne_400() throws Exception {
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                .content(json(1500, "MAD", "1234")))
+            .andExpect(status().isBadRequest());
+    }
+}
