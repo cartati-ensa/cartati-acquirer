@@ -58,7 +58,11 @@ pipeline {
                         return 1
                       }
                       push() {   # $1 = nom de l'image, $2 = Dockerfile, $3 = contexte
-                        docker build -f "$2" -t "$REGISTRY/$ORG/$1:$TAG" -t "$REGISTRY/$ORG/$1:latest" "$3"
+                        # Le label relie le paquet ghcr.io au dépôt : il hérite des droits du dépôt (sinon « denied »
+                        # quand un nouveau paquet est créé sans accès pour le compte qui pousse)
+                        docker build -f "$2" \\
+                          --label "org.opencontainers.image.source=https://github.com/cartati-ensa/cartati-acquirer" \\
+                          -t "$REGISTRY/$ORG/$1:$TAG" -t "$REGISTRY/$ORG/$1:latest" "$3"
                         push_retry "$REGISTRY/$ORG/$1:$TAG"
                         push_retry "$REGISTRY/$ORG/$1:latest"
                       }
