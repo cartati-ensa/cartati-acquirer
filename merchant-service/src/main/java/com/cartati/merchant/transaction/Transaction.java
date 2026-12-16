@@ -48,6 +48,10 @@ public class Transaction {
     @Column(name = "authorization_code", length = 16)
     private String authorizationCode;
 
+    /** Compte client de la boutique qui a payé ; null pour un paiement sans compte (terminal, invité). */
+    @Column(name = "customer_id", updatable = false)
+    private UUID customerId;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;               // UTC
 
@@ -59,6 +63,12 @@ public class Transaction {
 
     public Transaction(String merchantId, String orderReference, long amountCents,
                        String currency, String maskedPan) {
+        this(merchantId, orderReference, amountCents, currency, maskedPan, null);
+    }
+
+    public Transaction(String merchantId, String orderReference, long amountCents,
+                       String currency, String maskedPan, UUID customerId) {
+        this.customerId = customerId;
         this.transactionId = UUID.randomUUID().toString();
         this.merchantId = merchantId;
         this.orderReference = orderReference;

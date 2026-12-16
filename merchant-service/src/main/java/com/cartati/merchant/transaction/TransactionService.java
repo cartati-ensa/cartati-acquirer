@@ -7,8 +7,10 @@ import com.cartati.merchant.masking.PanMasker;
 import com.cartati.merchant.transaction.dto.CreateTransactionRequest;
 import com.cartati.merchant.transaction.dto.TransactionResponse;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -42,6 +44,11 @@ public class TransactionService {
      * Pas de @Transactional : chaque appel repository a sa propre transaction courte.
      */
     public TransactionResponse create(CreateTransactionRequest req) {
+        return create(req, null);
+    }
+
+    /** customerId : compte client de la boutique connecté, ou null (paiement sans compte). */
+    public TransactionResponse create(CreateTransactionRequest req, UUID customerId) {
         String maskedPan = PanMasker.mask(req.cardNumber());
 
         Optional<Transaction> existing =
@@ -51,7 +58,7 @@ public class TransactionService {
         }
 
         Transaction t = new Transaction(req.merchantId(), req.orderReference(),
-                req.amountCents(), req.currency(), maskedPan);
+                req.amountCents(), req.currency(), maskedPan, customerId);
         try {
             repository.saveAndFlush(t);
         } catch (DataIntegrityViolationException concurrentInsert) {
@@ -72,6 +79,13 @@ public class TransactionService {
         callSwitch(t, req);
 
         return TransactionResponse.from(t);
+    }
+
+    /** Paiements d'un client de la boutique (page « Mes commandes »). */
+    public List<TransactionResponse> findByCustomer(UUID customerId) {
+        return repository.findByCustomerIdOrderByCreatedAtDesc(customerId).stream()
+                .map(TransactionResponse::from)
+                .toList();
     }
 
     /** État courant d'une transaction (interrogé par la boutique après un délai ou un OTP). */

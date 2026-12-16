@@ -1,10 +1,36 @@
-<header class="topbar">
-  <a routerLink="/" class="brand">{{ merchantName }}</a>
-  @if (useMock) {
-    <span class="badge" title="API de paiement simulée (CFL-35 pas encore disponible)">mode démo</span>
-  }
-  <a routerLink="/paiement" class="cart-link">Panier ({{ cart.count() }})</a>
+<header class="site-header">
+  <div class="zellige-band" aria-hidden="true"></div>
+  <nav class="bar" aria-label="Navigation principale">
+    <a routerLink="/" class="brand">
+      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+        <rect x="8" y="8" width="24" height="24" rx="2" />
+        <rect x="8" y="8" width="24" height="24" rx="2" transform="rotate(45 20 20)" />
+        <circle cx="20" cy="20" r="5" class="brand-dot" />
+      </svg>
+      <span>{{ merchantName }}</span>
+    </a>
+    @if (useMock) {
+      <span class="demo" title="Paiements simulés dans le navigateur, aucune banque appelée">Mode démo</span>
+    }
+    <div class="nav-right">
+      @if (auth.customer(); as customer) {
+        <a routerLink="/commandes" routerLinkActive="active" class="nav-link">Mes commandes</a>
+        <span class="hello">Bonjour {{ auth.firstName() }}</span>
+        <button type="button" class="link-button nav-link" (click)="logout()" data-testid="logout">Se déconnecter</button>
+      } @else {
+        <a routerLink="/connexion" routerLinkActive="active" class="nav-link" data-testid="nav-login">Se connecter</a>
+        <a routerLink="/inscription" routerLinkActive="active" class="nav-link">Créer un compte</a>
+      }
+      <a routerLink="/paiement" class="cart" [attr.aria-label]="'Panier, ' + cart.count() + ' article(s)'">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l-1.2 11.1a2 2 0 0 1-2 1.9H8.2a2 2 0 0 1-2-1.9L5 7Zm3 0a4 4 0 0 1 8 0" /></svg>
+        <span class="cart-count">{{ cart.count() }}</span>
+      </a>
+    </div>
+  </nav>
 </header>
 <main>
   <router-outlet />
 </main>
+<footer class="site-footer">
+  <p>Boutique de démonstration du projet CARTATI (ENSA Marrakech). Paiement par carte bancaire, confirmé par votre banque.</p>
+</footer>

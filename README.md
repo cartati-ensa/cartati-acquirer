@@ -44,14 +44,22 @@ docker build -t merchant-front:local merchant-front
 ```
 
 ## Paiement en ligne via la gateway (CFL-36)
-L'acheteur paie sans compte CARTATI, comme dans une vraie boutique : il est authentifié par sa banque (CVV, OTP).
-Ces routes sont donc publiques sur la gateway ; tout le reste exige un JWT.
+L'acheteur n'a pas de compte à la banque CARTATI : il est authentifié par sa banque au paiement (CVV, OTP).
+Il a en revanche un **compte boutique** (comme sur Jumia) géré par merchant-service, indépendant de user-service.
+Ces routes sont donc publiques sur la gateway ; merchant-service vérifie lui-même le jeton du client boutique.
+Tout le reste exige le JWT de la banque.
 
 | Méthode | Chemin | Rôle |
 |---------|--------|------|
 | POST | `/api/transactions` | Créer le paiement (envoyé au switch) |
 | GET | `/api/transactions/{transactionId}` | Suivre un paiement en attente |
 | POST | `/api/transactions/{transactionId}/otp` | Envoyer l'OTP |
+| POST | `/api/shop/auth/register` | Créer un compte client boutique (nom, e-mail, mot de passe de 8 caractères min.) |
+| POST | `/api/shop/auth/login` / `logout` | Connexion (jeton opaque, 7 jours) / déconnexion (révoque le jeton) |
+| GET | `/api/shop/auth/me`, `/api/shop/orders` | Client connecté, ses paiements (`Authorization: Bearer <jeton>`) |
+
+Mot de passe haché en BCrypt, seul le SHA-256 du jeton est stocké (table `customer_sessions`).
+`POST /api/transactions` accepte un jeton client facultatif : le paiement est alors rattaché au compte (`customer_id`).
 
 Sur la VM, le Nginx de l'hôte sert la boutique sur `/` et route `/api/` vers la gateway (CFL-29).
 

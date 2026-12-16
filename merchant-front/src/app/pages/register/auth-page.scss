@@ -1,0 +1,10 @@
+.auth { max-width: 440px; margin: 8px auto 0; }
+h1 { margin-bottom: 8px; }
+.lede { color: var(--ink-soft); margin-bottom: 24px; }
+form {
+  display: grid; gap: 18px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px;
+}
+.notice a { margin-left: 4px; color: inherit; font-weight: 600; }
+.demo-hint { font-size: 0.88rem; text-align: center; }
+.switch { margin-top: 20px; text-align: center; color: var(--ink-soft); }

@@ -40,4 +40,21 @@ class PublicRoutesTest {
         assertThat(PublicRoutes.isPublic(HttpMethod.GET, "/api/users")).isFalse();
         assertThat(PublicRoutes.isPublic(HttpMethod.POST, "/api/transactions/pas-un-uuid/otp")).isFalse();
     }
+
+    @Test
+    void comptes_clients_de_la_boutique_sont_publics() {
+        assertThat(PublicRoutes.isPublic(HttpMethod.POST, "/api/shop/auth/register")).isTrue();
+        assertThat(PublicRoutes.isPublic(HttpMethod.POST, "/api/shop/auth/login")).isTrue();
+        assertThat(PublicRoutes.isPublic(HttpMethod.POST, "/api/shop/auth/logout")).isTrue();
+        assertThat(PublicRoutes.isPublic(HttpMethod.GET, "/api/shop/auth/me")).isTrue();
+        assertThat(PublicRoutes.isPublic(HttpMethod.GET, "/api/shop/orders")).isTrue();
+    }
+
+    @Test
+    void autres_chemins_boutique_restent_proteges() {
+        assertThat(PublicRoutes.isPublic(HttpMethod.GET, "/api/shop/auth/register")).isFalse();
+        assertThat(PublicRoutes.isPublic(HttpMethod.POST, "/api/shop/auth/registerX")).isFalse();
+        assertThat(PublicRoutes.isPublic(HttpMethod.GET, "/api/shop/orders/../../users")).isFalse();
+        assertThat(PublicRoutes.isPublic(HttpMethod.DELETE, "/api/shop/orders")).isFalse();
+    }
 }

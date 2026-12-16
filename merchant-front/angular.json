@@ -33,6 +33,10 @@
               }
             ],
             "styles": [
+              "@fontsource-variable/bricolage-grotesque/index.css",
+              "@fontsource/instrument-sans/400.css",
+              "@fontsource/instrument-sans/500.css",
+              "@fontsource/instrument-sans/600.css",
               "src/styles.scss"
             ]
           },
@@ -101,6 +105,10 @@
               }
             ],
             "styles": [
+              "@fontsource-variable/bricolage-grotesque/index.css",
+              "@fontsource/instrument-sans/400.css",
+              "@fontsource/instrument-sans/500.css",
+              "@fontsource/instrument-sans/600.css",
               "src/styles.scss"
             ],
             "karmaConfig": "karma.conf.js"

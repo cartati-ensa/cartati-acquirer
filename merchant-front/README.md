@@ -35,6 +35,11 @@ avec les mêmes statuts et codes de refus que les contrats (CFL-23). Cartes de t
 
 Réponse : `transactionId`, `status`, `refusalCode`, `otpRequired`, `authorizationCode`, `maskedPan`, `amountCents`. 404 `TRANSACTION_NOT_FOUND`, 409 `INVALID_STATE` (OTP non attendu).
 
+## Comptes clients
+Le paiement exige un compte boutique (`/connexion`, `/inscription`) ; la page « Mes commandes » liste les paiements du client.
+En mode démo, les comptes restent en mémoire ; compte prêt : `demo@cartati.ma` / `demo1234`.
+Le jeton est ajouté par `authInterceptor` aux seuls appels `/api/shop/*` et `/api/transactions*`.
+
 ## Règles respectées
 - Montants en **centimes** partout ; la conversion en dirhams ne sert qu'à l'affichage.
 - PAN validé par **Luhn**, jamais stocké ni journalisé ; le formulaire est vidé dès l'envoi ; à l'écran : `**** **** **** 1234`.

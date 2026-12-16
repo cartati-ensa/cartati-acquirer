@@ -4,6 +4,8 @@ import { CATALOG, CartService } from '../../core/cart.service';
 import { MockPaymentApi } from '../../core/mock-payment-api';
 import { PaymentApi } from '../../core/payment-api';
 import { Checkout } from './checkout';
+import { AuthApi } from '../../core/auth/auth-api';
+import { MockAuthApi } from '../../core/auth/mock-auth-api';
 
 describe('Checkout', () => {
   let fixture: ComponentFixture<Checkout>;
@@ -12,7 +14,7 @@ describe('Checkout', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [Checkout],
-      providers: [provideRouter([]), { provide: PaymentApi, useValue: new MockPaymentApi(0) }],
+      providers: [provideRouter([]), { provide: AuthApi, useValue: new MockAuthApi(0) }, { provide: PaymentApi, useValue: new MockPaymentApi(0) }],
     });
     TestBed.inject(CartService).add(CATALOG[0]);
     fixture = TestBed.createComponent(Checkout);

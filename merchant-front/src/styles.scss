@@ -1,21 +1,117 @@
+
+/*
+ * Souk du Mellah — boutique de démonstration CARTATI.
+ * Bleu Majorelle pour les actions, encre pour le texte, vert zellige pour « accepté ».
+ * Bricolage Grotesque : titres et montants. Instrument Sans : texte courant et formulaires.
+ */
 :root {
-  --bg: #f6f7f9; --surface: #fff; --border: #e3e6ea; --text: #1c2430; --muted: #6b7684;
-  --primary: #1f5eff; --danger: #c62828; --ok: #1b7a3a; --ok-bg: #e7f5ec;
-  --warn: #8a5a00; --warn-bg: #fff4dc; --error-bg: #fdecec;
+  --ink: #191b2e;
+  --ink-soft: #4a4d63;
+  --muted: #6e7187;
+  --paper: #f3f4f8;
+  --surface: #ffffff;
+  --line: #dfe1ea;
+  --majorelle: #3a3fd0;
+  --majorelle-dark: #2a2ea6;
+  --majorelle-tint: #ecedfc;
+  --saffron: #f2b233;
+  --zellige: #0e7a63;
+  --zellige-tint: #e3f3ee;
+  --danger: #b3261e;
+  --danger-tint: #fbeceb;
+  --pending: #7a5200;
+  --pending-tint: #fff3d6;
+
+  --font-display: 'Bricolage Grotesque Variable', 'Segoe UI', sans-serif;
+  --font-body: 'Instrument Sans', 'Segoe UI', system-ui, sans-serif;
+
+  --radius-sm: 6px;
+  --radius: 12px;
+  --radius-lg: 20px;
 }
+
 * { box-sizing: border-box; }
-body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); }
-h1 { font-size: 1.5rem; margin: 0 0 16px; }
-a { color: var(--primary); }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  font: 400 16px/1.55 var(--font-body);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+h1 { font-size: clamp(1.9rem, 1.2rem + 2.4vw, 2.75rem); font-variation-settings: 'wdth' 85; }
+h2 { font-size: 1.35rem; }
+h3 { font-size: 1.05rem; }
+
+p { margin: 0; }
+a { color: var(--majorelle); text-underline-offset: 3px; }
 .muted { color: var(--muted); }
-input { padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font: inherit; }
-input:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
-button, .button { display: inline-block; padding: 10px 16px; border: 0; border-radius: 8px; background: var(--primary); color: #fff; font: inherit; cursor: pointer; text-decoration: none; text-align: center; }
-button:disabled { opacity: 0.5; cursor: not-allowed; }
-button.link { background: none; color: var(--primary); padding: 0 4px; text-decoration: underline; }
-.alert { padding: 16px; border-radius: 10px; margin-bottom: 16px; }
-.alert h2 { margin: 0 0 6px; font-size: 1.15rem; }
-.alert p { margin: 4px 0; }
-.alert-ok { background: var(--ok-bg); color: var(--ok); }
-.alert-warn { background: var(--warn-bg); color: var(--warn); }
-.alert-error { background: var(--error-bg); color: var(--danger); }
+.amount { font-family: var(--font-display); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+:focus-visible { outline: 3px solid var(--saffron); outline-offset: 2px; }
+
+/* Boutons : une action principale par écran (bleu), le reste en secondaire. */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 46px; padding: 0 20px;
+  border: 1.5px solid transparent; border-radius: 999px;
+  font: 600 1rem/1 var(--font-body); text-decoration: none; cursor: pointer;
+  background: var(--majorelle); color: #fff;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.btn:hover { background: var(--majorelle-dark); }
+.btn:disabled { background: #b9bbd6; cursor: not-allowed; }
+.btn-block { width: 100%; }
+.btn-secondary { background: transparent; color: var(--ink); border-color: var(--line); }
+.btn-secondary:hover { background: var(--surface); border-color: var(--ink-soft); }
+.btn-small { min-height: 36px; padding: 0 14px; font-size: 0.9rem; }
+.link-button {
+  background: none; border: 0; padding: 0; font: inherit; color: var(--majorelle);
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+
+/* Formulaires */
+.field { display: grid; gap: 6px; }
+.field > span { font-weight: 500; font-size: 0.92rem; color: var(--ink-soft); }
+.field input {
+  width: 100%; min-height: 48px; padding: 0 14px;
+  border: 1.5px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--ink); font: 500 1rem var(--font-body);
+}
+.field input:focus { outline: none; border-color: var(--majorelle); box-shadow: 0 0 0 3px var(--majorelle-tint); }
+.field input.ng-touched.ng-invalid { border-color: var(--danger); }
+.field-error { color: var(--danger); font-size: 0.85rem; }
+
+/* Messages d'état : texte + couleur, jamais la couleur seule */
+.notice { padding: 14px 16px; border-radius: var(--radius-sm); border-left: 4px solid; }
+.notice h2 { font-size: 1.1rem; margin-bottom: 4px; }
+.notice p + p { margin-top: 4px; }
+.notice-ok { background: var(--zellige-tint); border-color: var(--zellige); color: #0a4f40; }
+.notice-pending { background: var(--pending-tint); border-color: var(--saffron); color: var(--pending); }
+.notice-error { background: var(--danger-tint); border-color: var(--danger); color: var(--danger); }
+
+.status {
+  display: inline-block; padding: 3px 10px; border-radius: 999px;
+  font-size: 0.82rem; font-weight: 600; white-space: nowrap;
+}
+.status-AUTORISEE, .status-CAPTUREE { background: var(--zellige-tint); color: #0a4f40; }
+.status-EN_ATTENTE { background: var(--pending-tint); color: var(--pending); }
+.status-REFUSEE { background: var(--danger-tint); color: var(--danger); }
+.status-ANNULEE, .status-REMBOURSEE { background: #ebecf2; color: var(--ink-soft); }
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

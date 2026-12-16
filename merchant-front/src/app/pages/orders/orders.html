@@ -1,0 +1,30 @@
+<h1>Mes commandes</h1>
+
+@if (error()) {
+  <p class="notice notice-error" role="alert">{{ error() }}</p>
+} @else if (orders(); as list) {
+  @if (list.length === 0) {
+    <div class="empty">
+      <p>Vous n’avez pas encore passé de commande.</p>
+      <a class="btn" routerLink="/">Voir les produits</a>
+    </div>
+  } @else {
+    <ul class="orders" data-testid="orders">
+      @for (order of list; track order.transactionId) {
+        <li class="order">
+          <div class="order-main">
+            <h2>Commande {{ shortRef(order.orderReference) }}</h2>
+            <p class="muted">{{ order.createdAt | date: 'd MMMM y, HH:mm' }}, carte se terminant par {{ order.maskedPan.slice(-4) }}</p>
+            @if (order.declineCode) {
+              <p class="reason">{{ declineMessage(order.declineCode) }}</p>
+            }
+          </div>
+          <span class="status status-{{ order.status }}">{{ statusLabel(order.status) }}</span>
+          <span class="amount total">{{ formatMad(order.amountCents) }}</span>
+        </li>
+      }
+    </ul>
+  }
+} @else {
+  <p class="muted" role="status">Chargement de vos commandes…</p>
+}

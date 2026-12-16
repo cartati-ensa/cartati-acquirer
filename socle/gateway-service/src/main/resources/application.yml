@@ -25,6 +25,11 @@ spring:
           uri: lb://merchant-service
           predicates:
             - Path=/api/transactions,/api/transactions/**
+        # Comptes clients de la boutique (inscription, connexion, « Mes commandes »)
+        - id: merchant-service-shop
+          uri: lb://merchant-service
+          predicates:
+            - Path=/api/shop/**
 
 eureka:
   client:

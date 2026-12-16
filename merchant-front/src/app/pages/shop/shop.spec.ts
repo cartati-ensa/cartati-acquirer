@@ -2,10 +2,12 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { CartService } from '../../core/cart.service';
 import { Shop } from './shop';
+import { AuthApi } from '../../core/auth/auth-api';
+import { MockAuthApi } from '../../core/auth/mock-auth-api';
 
 describe('Shop', () => {
   it('ajoute au panier et calcule le total en centimes', () => {
-    TestBed.configureTestingModule({ imports: [Shop], providers: [provideRouter([])] });
+    TestBed.configureTestingModule({ imports: [Shop], providers: [provideRouter([]), { provide: AuthApi, useValue: new MockAuthApi(0) }] });
     const fixture = TestBed.createComponent(Shop);
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
