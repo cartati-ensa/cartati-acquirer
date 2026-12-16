@@ -35,11 +35,7 @@ avec les mêmes statuts et codes de refus que les contrats (CFL-23). Cartes de t
 
 Réponse : `transactionId`, `status`, `refusalCode`, `otpRequired`, `authorizationCode`, `maskedPan`, `amountCents`. 404 `TRANSACTION_NOT_FOUND`, 409 `INVALID_STATE` (OTP non attendu).
 
-## Comptes clients
-Le paiement exige un compte boutique (`/connexion`, `/inscription`) ; la page « Mes commandes » liste les paiements du client.
-En mode démo, les comptes restent en mémoire ; compte prêt : `demo@cartati.ma` / `demo1234`.
-Le JWT (1 h) est ajouté par `authInterceptor` aux seuls appels `/api/shop/*` et `/api/transactions*`,
-jamais à la connexion ni à l'inscription ; une session expirée ou refusée (401) est oubliée.
+## Sécurité
 L'image Nginx envoie une CSP stricte et les en-têtes de sécurité (`security-headers.conf`) ; le CSS critique
 n'est pas mis en ligne au build, car il ajouterait un `onload` interdit par la CSP.
 

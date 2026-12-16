@@ -99,14 +99,6 @@ a { color: var(--majorelle); text-underline-offset: 3px; }
 .notice-pending { background: var(--pending-tint); border-color: var(--saffron); color: var(--pending); }
 .notice-error { background: var(--danger-tint); border-color: var(--danger); color: var(--danger); }
 
-.status {
-  display: inline-block; padding: 3px 10px; border-radius: 999px;
-  font-size: 0.82rem; font-weight: 600; white-space: nowrap;
-}
-.status-AUTORISEE, .status-CAPTUREE { background: var(--zellige-tint); color: #0a4f40; }
-.status-EN_ATTENTE { background: var(--pending-tint); color: var(--pending); }
-.status-REFUSEE { background: var(--danger-tint); color: var(--danger); }
-.status-ANNULEE, .status-REMBOURSEE { background: #ebecf2; color: var(--ink-soft); }
 
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;

@@ -1,7 +1,6 @@
 import { Observable, delay, of, throwError } from 'rxjs';
 import { digitsOnly } from './card';
 import { PaymentApi } from './payment-api';
-import { Order } from './auth/auth.models';
 import { DeclineCode, PaymentRequest, PaymentResult, TransactionStatus } from './payment.models';
 
 /** Cartes de test (BIN 400000, Luhn valide) : affichées sur l'écran de paiement en mode mock. */
@@ -14,14 +13,9 @@ export const TEST_CARDS: ReadonlyArray<{ pan: string; scenario: string }> = [
 ];
 
 export const MOCK_OTP = '123456';
-
-/** Paiements simulés de la session, lus par la page « Mes commandes » en mode démo. */
-export const MOCK_LEDGER: Order[] = [];
 const MOCK_CVV_REFUSED = '000';
 
 interface MockTransaction {
-  orderReference: string;
-  createdAt: string;
   result: PaymentResult;
   pendingPolls: number;
   otpAttempts: number;
@@ -57,13 +51,7 @@ export class MockPaymentApi extends PaymentApi {
       maskedPan: `${pan.slice(0, 6)}${'*'.repeat(pan.length - 10)}${pan.slice(-4)}`,
       amountCents: request.amountCents,
     };
-    const tx: MockTransaction = {
-      orderReference: request.orderReference,
-      createdAt: new Date().toISOString(),
-      result: base,
-      pendingPolls: 0,
-      otpAttempts: 0,
-    };
+    const tx: MockTransaction = { result: base, pendingPolls: 0, otpAttempts: 0 };
 
     if (request.cvv === MOCK_CVV_REFUSED) {
       tx.result = refused(base, 'SUSPICION_FRAUDE');
@@ -118,31 +106,9 @@ export class MockPaymentApi extends PaymentApi {
   }
 
   private reply(result: PaymentResult): Observable<PaymentResult> {
-    this.record(result);
     return of({ ...result }).pipe(delay(this.latencyMs));
   }
 
-  private record(result: PaymentResult): void {
-    const tx = this.byId.get(result.transactionId);
-    if (!tx) {
-      return;
-    }
-    const order: Order = {
-      transactionId: result.transactionId,
-      orderReference: tx.orderReference,
-      amountCents: result.amountCents,
-      maskedPan: result.maskedPan,
-      status: result.status,
-      declineCode: result.status === 'EN_ATTENTE' ? null : result.declineCode,
-      createdAt: tx.createdAt,
-    };
-    const index = MOCK_LEDGER.findIndex((o) => o.transactionId === order.transactionId);
-    if (index >= 0) {
-      MOCK_LEDGER[index] = order;
-    } else {
-      MOCK_LEDGER.push(order);
-    }
-  }
 }
 
 function approved(base: PaymentResult): PaymentResult {

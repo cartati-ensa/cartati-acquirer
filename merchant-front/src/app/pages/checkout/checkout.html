@@ -10,7 +10,7 @@
           <span class="network">{{ previewNetwork() }}</span>
           <span class="card-number">{{ previewNumber() }}</span>
           <div class="card-foot">
-            <span>{{ auth.customer()?.fullName || 'Titulaire' }}</span>
+            <span>Titulaire de la carte</span>
             <span>{{ previewExpiry() }}</span>
           </div>
         </div>
@@ -102,8 +102,7 @@
                 <p>Autorisation {{ res.authorizationCode }}, transaction {{ res.transactionId }}</p>
               </div>
               <div class="result-actions">
-                <a class="btn" routerLink="/commandes">Voir mes commandes</a>
-                <button type="button" class="btn btn-secondary" (click)="newOrder()">Nouvelle commande</button>
+                <button type="button" class="btn" (click)="newOrder()">Nouvelle commande</button>
               </div>
             }
             @case ('EN_ATTENTE') {
@@ -128,25 +127,25 @@
     }
   </section>
 
-  <aside class="summary" aria-labelledby="summary-title">
-    <h2 id="summary-title">Récapitulatif</h2>
-    @if (cart.items().length === 0 && step() === 'form') {
-      <p class="muted">Votre panier est vide. <a routerLink="/">Choisir des articles</a></p>
-    }
-    <ul class="lines">
-      @for (line of cart.items(); track line.product.id) {
-        <li>
-          <span>{{ line.quantity }} × {{ line.product.name }}</span>
-          <span class="amount">{{ formatMad(line.product.priceCents * line.quantity) }}</span>
-        </li>
+  <!-- Après un paiement accepté, le panier est vide : le récapitulatif n'a plus rien à montrer -->
+  @if (step() !== 'result' || cart.items().length > 0) {
+    <aside class="summary" aria-labelledby="summary-title">
+      <h2 id="summary-title">Récapitulatif</h2>
+      @if (cart.items().length === 0 && step() === 'form') {
+        <p class="muted">Votre panier est vide. <a routerLink="/">Choisir des articles</a></p>
       }
-    </ul>
-    <div class="total">
-      <span>À payer</span>
-      <strong class="amount" data-testid="amount">{{ formatMad(cart.totalCents()) }}</strong>
-    </div>
-    @if (auth.customer(); as customer) {
-      <p class="buyer muted">Commande au nom de <strong>{{ customer.fullName }}</strong>, {{ customer.email }}</p>
-    }
-  </aside>
+      <ul class="lines">
+        @for (line of cart.items(); track line.product.id) {
+          <li>
+            <span>{{ line.quantity }} × {{ line.product.name }}</span>
+            <span class="amount">{{ formatMad(line.product.priceCents * line.quantity) }}</span>
+          </li>
+        }
+      </ul>
+      <div class="total">
+        <span>À payer</span>
+        <strong class="amount" data-testid="amount">{{ formatMad(cart.totalCents()) }}</strong>
+      </div>
+    </aside>
+  }
 </div>

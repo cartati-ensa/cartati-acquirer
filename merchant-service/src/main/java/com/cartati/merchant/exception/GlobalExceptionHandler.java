@@ -1,9 +1,5 @@
 package com.cartati.merchant.exception;
 
-import com.cartati.merchant.customer.AccountLockedException;
-import com.cartati.merchant.customer.EmailAlreadyUsedException;
-import com.cartati.merchant.customer.InvalidCredentialsException;
-import com.cartati.merchant.customer.UnauthenticatedException;
 import com.cartati.merchant.transaction.IdempotencyConflictException;
 import com.cartati.merchant.transaction.InvalidTransactionStateException;
 import com.cartati.merchant.transaction.SwitchCallException;
@@ -52,34 +48,6 @@ public class GlobalExceptionHandler {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
         problem.setTitle("État de transaction incompatible");
         problem.setProperty("code", "INVALID_STATE");
-        problem.setProperty("timestamp", Instant.now());
-        return problem;
-    }
-
-    @ExceptionHandler(EmailAlreadyUsedException.class)
-    public ProblemDetail handleEmailUsed(EmailAlreadyUsedException ex) {
-        return problem(HttpStatus.CONFLICT, "Compte existant", "EMAIL_ALREADY_USED", ex.getMessage());
-    }
-
-    @ExceptionHandler(InvalidCredentialsException.class)
-    public ProblemDetail handleInvalidCredentials(InvalidCredentialsException ex) {
-        return problem(HttpStatus.UNAUTHORIZED, "Identifiants invalides", "INVALID_CREDENTIALS", ex.getMessage());
-    }
-
-    @ExceptionHandler(AccountLockedException.class)
-    public ProblemDetail handleLocked(AccountLockedException ex) {
-        return problem(HttpStatus.LOCKED, "Compte bloqué", "ACCOUNT_LOCKED", ex.getMessage());
-    }
-
-    @ExceptionHandler(UnauthenticatedException.class)
-    public ProblemDetail handleUnauthenticated(UnauthenticatedException ex) {
-        return problem(HttpStatus.UNAUTHORIZED, "Non connecté", "UNAUTHENTICATED", ex.getMessage());
-    }
-
-    private static ProblemDetail problem(HttpStatus status, String title, String code, String detail) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
-        problem.setTitle(title);
-        problem.setProperty("code", code);
         problem.setProperty("timestamp", Instant.now());
         return problem;
     }

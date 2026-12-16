@@ -5,7 +5,6 @@ import { Router, RouterLink } from '@angular/router';
 import { Observable, Subscription, takeWhile, timer, switchMap, last } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { formatCardNumber, isLuhnValid, maskForDisplay, parseExpiry, digitsOnly } from '../../core/card';
-import { AuthService } from '../../core/auth/auth.service';
 import { CartService } from '../../core/cart.service';
 import { declineMessage } from '../../core/decline-messages';
 import { TEST_CARDS } from '../../core/mock-payment-api';
@@ -35,7 +34,6 @@ export class Checkout {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly cart = inject(CartService);
-  protected readonly auth = inject(AuthService);
 
   protected readonly formatMad = formatMad;
   protected readonly declineMessage = declineMessage;

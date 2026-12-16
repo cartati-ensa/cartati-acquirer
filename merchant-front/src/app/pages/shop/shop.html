@@ -47,9 +47,6 @@
         <strong class="amount" data-testid="cart-total">{{ formatMad(cart.totalCents()) }}</strong>
       </div>
       <a class="btn btn-block" routerLink="/paiement" data-testid="checkout">Passer au paiement</a>
-      @if (!auth.isLoggedIn()) {
-        <p class="muted hint">Vous devrez vous connecter ou créer un compte pour payer.</p>
-      }
     }
   </aside>
 </div>

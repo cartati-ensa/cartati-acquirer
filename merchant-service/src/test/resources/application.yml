@@ -18,9 +18,3 @@ eureka:
 switch:
   url: http://localhost:8083
   timeout-ms: 5000
-
-shop:
-  jwt:
-    # Valeur de test uniquement (32 octets minimum)
-    secret: test-secret-de-la-boutique-cartati-32-octets-minimum
-    validity-minutes: 60

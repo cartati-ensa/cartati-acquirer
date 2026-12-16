@@ -280,30 +280,6 @@ class TransactionServiceTest {
     }
 
     @Test
-    void create_avec_compte_client_rattache_la_transaction_au_client() {
-        java.util.UUID customerId = java.util.UUID.randomUUID();
-        when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001")).thenReturn(Optional.empty());
-        when(switchClient.authorize(any()))
-            .thenAnswer(inv -> autorisee(inv.getArgument(0, com.cartati.merchant.client.dto.SwitchRequest.class).transactionId()));
-
-        service.create(request(), customerId);
-
-        org.mockito.ArgumentCaptor<Transaction> saved = org.mockito.ArgumentCaptor.forClass(Transaction.class);
-        org.mockito.Mockito.verify(repository).saveAndFlush(saved.capture());
-        assertThat(saved.getValue().getCustomerId()).isEqualTo(customerId);
-    }
-
-    @Test
-    void historique_du_client() {
-        java.util.UUID customerId = java.util.UUID.randomUUID();
-        Transaction t = new Transaction("M1", "CMD-009", com.cartati.merchant.money.Money.fromCents(2500), "MAD", MASKED, customerId);
-        when(repository.findByCustomerIdOrderByCreatedAtDesc(customerId)).thenReturn(java.util.List.of(t));
-
-        assertThat(service.findByCustomer(customerId))
-            .extracting(TransactionResponse::orderReference).containsExactly("CMD-009");
-    }
-
-    @Test
     void reponse_switch_avec_un_autre_montant_est_ignoree() {
         when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001")).thenReturn(Optional.empty());
         when(switchClient.authorize(any())).thenAnswer(inv -> new SwitchResponse(

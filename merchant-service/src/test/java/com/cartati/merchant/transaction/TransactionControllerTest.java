@@ -17,12 +17,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(TransactionController.class)
-@org.springframework.context.annotation.Import(com.cartati.merchant.security.SecurityConfig.class)
 class TransactionControllerTest {
 
     @Autowired MockMvc mockMvc;
     @MockBean TransactionService service;
-    @MockBean com.cartati.merchant.security.RevokedTokenRepository revokedTokens;
 
     private static final String URL = "/api/transactions";
 
@@ -39,7 +37,7 @@ class TransactionControllerTest {
         TransactionResponse response = new TransactionResponse(
             "uuid-123", "M1", "CMD-001", 1500, "MAD", "411111******1111",
             TransactionStatus.EN_ATTENTE, null, Instant.parse("2026-12-15T10:00:00Z"), false, null);
-        when(service.create(any(), any())).thenReturn(response);
+        when(service.create(any())).thenReturn(response);
 
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
                 .content(json(1500, "MAD", "4111111111111111")))
@@ -75,7 +73,7 @@ class TransactionControllerTest {
 
     @Test
     void conflit_d_idempotence_retourne_409() throws Exception {
-        when(service.create(any(), any())).thenThrow(new IdempotencyConflictException("M1", "CMD-001"));
+        when(service.create(any())).thenThrow(new IdempotencyConflictException("M1", "CMD-001"));
 
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
                 .content(json(9900, "MAD", "4111111111111111")))
@@ -102,7 +100,7 @@ class TransactionControllerTest {
         TransactionResponse response = new TransactionResponse(
             "uuid-123", "M1", "CMD-001", 1500, "MAD", "411111******1111",
             TransactionStatus.AUTORISEE, null, Instant.parse("2026-12-15T10:00:00Z"), false, "AUTH-001");
-        when(service.create(any(), any())).thenReturn(response);
+        when(service.create(any())).thenReturn(response);
 
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
                 .content(json(1500, "MAD", "4111111111111111")))
@@ -112,7 +110,7 @@ class TransactionControllerTest {
 
     @Test
     void post_valide_switch_timeout_retourne_503() throws Exception {
-        when(service.create(any(), any()))
+        when(service.create(any()))
             .thenThrow(new SwitchCallException("uuid-123", new RuntimeException("timeout")));
 
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
@@ -193,31 +191,6 @@ class TransactionControllerTest {
                 .content("{\"otp\":\"482913\"}"))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("INVALID_STATE"));
-    }
-
-    @Test
-    void post_avec_jwt_client_rattache_le_paiement_au_compte() throws Exception {
-        java.util.UUID customerId = java.util.UUID.randomUUID();
-        TransactionResponse response = new TransactionResponse(
-            "uuid-123", "M1", "CMD-001", 1500, "MAD", "411111******1111",
-            TransactionStatus.AUTORISEE, null, Instant.parse("2026-12-15T10:00:00Z"), false, "AUTH-001");
-        when(service.create(any(), org.mockito.ArgumentMatchers.eq(customerId))).thenReturn(response);
-
-        mockMvc.perform(post(URL)
-                .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt()
-                    .jwt(j -> j.subject(customerId.toString())))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(json(1500, "MAD", "4111111111111111")))
-            .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.status").value("AUTORISEE"));
-    }
-
-    @Test
-    void post_avec_jeton_invalide_retourne_401() throws Exception {
-        mockMvc.perform(post(URL).header("Authorization", "Bearer faux").contentType(MediaType.APPLICATION_JSON)
-                .content(json(1500, "MAD", "4111111111111111")))
-            .andExpect(status().isUnauthorized());
-        verifyNoInteractions(service);
     }
 
     @Test
