@@ -46,15 +46,29 @@ pipeline {
                     sh '''
                       set -e
                       echo "$P" | docker login "$REGISTRY" -u "$U" --password-stdin
+                      trap 'docker logout "$REGISTRY" >/dev/null 2>&1 || true' EXIT
+                      # Le registre coupe parfois une requête (timeout réseau) : jusqu'à 3 essais par image.
+                      # Sans risque : un push déjà fait n'envoie rien de plus (« Layer already exists »).
+                      push_retry() {
+                        for i in 1 2 3; do
+                          docker push "$1" && return 0
+                          echo "Push de $1 échoué (essai $i/3), nouvel essai dans 15 s"
+                          sleep 15
+                        done
+                        return 1
+                      }
                       push() {   # $1 = nom de l'image, $2 = Dockerfile, $3 = contexte
-                        docker build -f "$2" -t "$REGISTRY/$ORG/$1:$TAG" -t "$REGISTRY/$ORG/$1:latest" "$3"
-                        docker push "$REGISTRY/$ORG/$1:$TAG"
-                        docker push "$REGISTRY/$ORG/$1:latest"
+                        # Le label relie le paquet ghcr.io au dépôt : il hérite des droits du dépôt (sinon « denied »
+                        # quand un nouveau paquet est créé sans accès pour le compte qui pousse)
+                        docker build -f "$2" \\
+                          --label "org.opencontainers.image.source=https://github.com/cartati-ensa/cartati-acquirer" \\
+                          -t "$REGISTRY/$ORG/$1:$TAG" -t "$REGISTRY/$ORG/$1:latest" "$3"
+                        push_retry "$REGISTRY/$ORG/$1:$TAG"
+                        push_retry "$REGISTRY/$ORG/$1:latest"
                       }
                       for m in $APP_MODULES; do push "$m" "$m/Dockerfile" . ; done
                       for m in $SOCLE_MODULES; do push "$m" "socle/$m/Dockerfile" socle ; done
                       push merchant-front merchant-front/Dockerfile merchant-front
-                      docker logout "$REGISTRY"
                     '''
                 }
             }
