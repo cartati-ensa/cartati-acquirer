@@ -1,0 +1,56 @@
+package com.cartati.merchant.client;
+
+import com.cartati.merchant.client.dto.SwitchRequest;
+import com.cartati.merchant.client.dto.SwitchResponse;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+
+/**
+ * Client HTTP vers le switch (contrat A→B, CFL-21).
+ * Chemin : POST /api/v1/authorizations
+ * En-tête obligatoire : X-Transaction-Id (contrat)
+ * Timeout : switch.timeout-ms (défaut 8 000 ms selon contrat)
+ */
+@Component
+public class SwitchClient {
+
+    private final RestClient restClient;
+
+    @Autowired
+    public SwitchClient(
+            RestClient.Builder builder,
+            @Value("${switch.url}") String switchUrl,
+            @Value("${switch.timeout-ms:8000}") int timeoutMs) {
+
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(timeoutMs);
+        factory.setReadTimeout(timeoutMs);
+        builder.requestFactory(factory);
+
+        this.restClient = builder
+                .baseUrl(switchUrl)
+                .build();
+    }
+
+    /** Constructeur pour les tests : RestClient déjà configuré (mock). */
+    SwitchClient(RestClient restClient) {
+        this.restClient = restClient;
+    }
+
+    /**
+     * Envoie la demande d'autorisation au switch.
+     * En cas de timeout ou erreur réseau, laisse remonter l'exception
+     * → la transaction reste EN_ATTENTE côté A.
+     */
+    public SwitchResponse authorize(SwitchRequest request) {
+        return restClient.post()
+                .uri("/api/v1/authorizations")
+                .header("X-Transaction-Id", request.transactionId())
+                .body(request)
+                .retrieve()
+                .body(SwitchResponse.class);
+    }
+}
