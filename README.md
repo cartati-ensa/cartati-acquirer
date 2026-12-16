@@ -41,3 +41,5 @@ Le pipeline Jenkins construit et publie ces 4 images sur `main` avec le tag `<bu
 - Branche : `feature/CFL-xx-description` · commit : `CFL-xx message` · PR : `CFL-xx titre`
 - Pas de push sur `main` : PR + 1 approbation d'un autre membre
 - Aucun secret dans Git (`.env` est ignoré)
+
+Test Jenkins
