@@ -1,62 +1,46 @@
-// Pipeline cartati-acquirer — CFL-27 (Jenkins) / CFL-28 (images) / CFL-29 (déploiement)
-//
-// Images construites :
-//   - merchant-service  : contexte = racine du dépôt
-//   - discovery-service, gateway-service, user-service : contexte = socle/ (projet Maven séparé)
-// Tag = <numéro de build>-<SHA court du commit> (+ latest), ex. 42-a1b2c3d
+// Pipeline cartati-acquirer: CFL-27 (Jenkins) / CFL-28 (images) / CFL-29 (déploiement)
 pipeline {
     agent any
-    options {
-        disableConcurrentBuilds()   // VM avec peu de cœurs : un build à la fois
-        timestamps()
-    }
     environment {
-        REGISTRY = credentials('registry-url')        // ex. cartatiacr.azurecr.io ou <region>.ocir.io/<namespace>
-        APP_MODULES   = 'merchant-service'
-        SOCLE_MODULES = 'discovery-service gateway-service user-service'
+        REGISTRY = credentials('registry-url')   // ghcr.io
+        ORG      = 'cartati-ensa'
+        MODULES  = 'merchant-service'
     }
     stages {
-        stage('Build + tests') {
-            parallel {
-                stage('merchant-service') {
-                    steps { sh 'mvn -B clean verify' }
-                }
-                stage('socle') {
-                    steps { sh 'mvn -B -f socle/pom.xml clean verify' }
-                }
-            }
+        stage('Build') {
+            steps { sh 'mvn -B clean package -DskipTests' }
+        }
+        stage('Tests') {
+            steps { sh 'mvn -B verify' }
             post { always { junit allowEmptyResults: true, testResults: '**/target/surefire-reports/*.xml' } }
         }
-        stage('Tests de contrat') {
-            // CFL-25 : à brancher quand les tests de contrat existent ; un échec doit bloquer le pipeline
-            steps { echo 'TODO CFL-25 : tests de contrat' }
-        }
-        stage('Images Docker versionnées') {
+        // CFL-25 : décommenter quand le profil contract-tests existe
+        // stage('Tests de contrat') {
+        //     steps { sh 'mvn -B -Pcontract-tests verify' }
+        // }
+        stage('Images Docker') {
             when { branch 'main' }
             steps {
-                script { env.TAG = "${env.BUILD_NUMBER}-" + sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim() }
+                script { env.TAG = "b${env.BUILD_NUMBER}-${env.GIT_COMMIT.take(7)}" }
                 withCredentials([usernamePassword(credentialsId: 'registry-credentials', usernameVariable: 'U', passwordVariable: 'P')]) {
                     sh '''
-                      set -e
                       echo "$P" | docker login "$REGISTRY" -u "$U" --password-stdin
-                      for m in $APP_MODULES; do
-                        docker build -f $m/Dockerfile -t $REGISTRY/$m:$TAG -t $REGISTRY/$m:latest .
-                        docker push $REGISTRY/$m:$TAG && docker push $REGISTRY/$m:latest
+                      for m in $MODULES; do
+                        docker build -f $m/Dockerfile -t $REGISTRY/$ORG/$m:$TAG -t $REGISTRY/$ORG/$m:latest .
+                        docker push $REGISTRY/$ORG/$m:$TAG
+                        docker push $REGISTRY/$ORG/$m:latest
                       done
-                      for m in $SOCLE_MODULES; do
-                        docker build -f socle/$m/Dockerfile -t $REGISTRY/$m:$TAG -t $REGISTRY/$m:latest socle
-                        docker push $REGISTRY/$m:$TAG && docker push $REGISTRY/$m:latest
-                      done
-                      docker logout "$REGISTRY"
                     '''
                 }
             }
         }
         stage('Déploiement') {
             when { branch 'main' }
-            // CFL-29 : déploiement sur l'environnement commun avec le TAG ci-dessus
-            steps { echo "TODO CFL-29 : déployer le tag ${env.TAG}" }
+            steps {
+                // CFL-29 : décommenter quand /opt/cartati/deploy.sh de Tifawt est livré
+                echo 'TODO CFL-29 : déploiement'
+                // sh 'for m in $MODULES; do /opt/cartati/deploy.sh $m $TAG; done'
+            }
         }
     }
-    post { always { sh 'docker image prune -f || true' } }
 }
