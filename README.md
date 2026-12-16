@@ -42,4 +42,4 @@ Le pipeline Jenkins construit et publie ces 4 images sur `main` avec le tag `<bu
 - Pas de push sur `main` : PR + 1 approbation d'un autre membre
 - Aucun secret dans Git (`.env` est ignoré)
 
-Test Jenkins
+Test Jenkins 2
