@@ -10,3 +10,7 @@ spring:
 eureka:
   client:
     enabled: false
+
+switch:
+  url: http://localhost:8083
+  timeout-ms: 5000

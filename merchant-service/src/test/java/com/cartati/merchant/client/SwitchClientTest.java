@@ -1,0 +1,71 @@
+package com.cartati.merchant.client;
+
+import com.cartati.merchant.client.dto.SwitchRequest;
+import com.cartati.merchant.client.dto.SwitchResponse;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+import java.io.IOException;
+import java.time.Instant;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
+
+class SwitchClientTest {
+
+    private MockRestServiceServer server;
+    private SwitchClient switchClient;
+
+    @BeforeEach
+    void setUp() {
+        RestClient.Builder builder = RestClient.builder();
+        server = MockRestServiceServer.bindTo(builder).build();
+        // Construit directement le RestClient sans passer par SwitchClient
+        // pour éviter que SimpleClientHttpRequestFactory écrase l'intercepteur du mock.
+        RestClient restClient = builder.baseUrl("http://localhost:8083").build();
+        switchClient = new SwitchClient(restClient);
+    }
+
+    private SwitchRequest buildRequest(String txId) {
+        return new SwitchRequest(
+            txId,
+            1500L,
+            "MAD",
+            "WEB",
+            new SwitchRequest.CardData("4111111111111111", 12, 26, "123"),
+            new SwitchRequest.MerchantData("M1", "Boutique", "TERM-01", "5411", "MA"),
+            Instant.now()
+        );
+    }
+
+    @Test
+    void authorize_envoie_la_requete_et_retourne_la_reponse() {
+        server.expect(requestTo("http://localhost:8083/api/v1/authorizations"))
+              .andExpect(method(HttpMethod.POST))
+              .andExpect(header("X-Transaction-Id", "uuid-001"))
+              .andRespond(withSuccess(
+                  "{\"transactionId\":\"uuid-001\",\"status\":\"AUTORISEE\",\"declineCode\":null," +
+                  "\"authorizationCode\":\"AUTH-001\",\"otpRequired\":false,\"maskedPan\":\"411111******1111\"," +
+                  "\"amount\":1500,\"currency\":\"MAD\",\"respondedAt\":\"2026-01-01T00:00:00Z\"}",
+                  MediaType.APPLICATION_JSON));
+
+        SwitchResponse resp = switchClient.authorize(buildRequest("uuid-001"));
+
+        assertThat(resp.status()).isEqualTo("AUTORISEE");
+        assertThat(resp.transactionId()).isEqualTo("uuid-001");
+        server.verify();
+    }
+
+    @Test
+    void authorize_propage_exception_en_cas_de_timeout() {
+        server.expect(requestTo("http://localhost:8083/api/v1/authorizations"))
+              .andRespond(withException(new IOException("timeout")));
+
+        assertThatThrownBy(() -> switchClient.authorize(buildRequest("uuid-002")))
+            .isInstanceOf(Exception.class);
+    }
+}

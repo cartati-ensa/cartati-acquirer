@@ -1,0 +1,31 @@
+package com.cartati.merchant.client.dto;
+
+import java.time.Instant;
+
+/**
+ * Corps de la requête POST /api/v1/authorizations (contrat A→B, CFL-21).
+ * Champs obligatoires : transactionId, amount, currency, channel, merchant, requestedAt.
+ * Exactement un des deux blocs card ou wallet doit être fourni.
+ */
+public record SwitchRequest(
+        String transactionId,
+        long amount,
+        String currency,
+        String channel,
+        CardData card,
+        MerchantData merchant,
+        Instant requestedAt) {
+
+    public record CardData(
+            String pan,
+            int expiryMonth,
+            int expiryYear,
+            String cvv) {}
+
+    public record MerchantData(
+            String merchantId,
+            String name,
+            String terminalId,
+            String mcc,
+            String country) {}
+}

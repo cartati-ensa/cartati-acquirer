@@ -10,6 +10,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.Instant;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
+import com.cartati.merchant.transaction.SwitchCallException;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -91,4 +92,29 @@ class TransactionControllerTest {
                 .content(json(1500, "MAD", "1234")))
             .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void post_valide_switch_autorise_retourne_201_avec_statut_AUTORISEE() throws Exception {
+        TransactionResponse response = new TransactionResponse(
+            "uuid-123", "M1", "CMD-001", 1500, "MAD", "411111******1111",
+            TransactionStatus.AUTORISEE, null, Instant.parse("2026-12-15T10:00:00Z"));
+        when(service.create(any())).thenReturn(response);
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                .content(json(1500, "MAD", "4111111111111111")))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.status").value("AUTORISEE"));
+    }
+
+    @Test
+    void post_valide_switch_timeout_retourne_503() throws Exception {
+        when(service.create(any()))
+            .thenThrow(new SwitchCallException("uuid-123", new RuntimeException("timeout")));
+
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                .content(json(1500, "MAD", "4111111111111111")))
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.code").value("SWITCH_UNAVAILABLE"));
+    }
+
 }

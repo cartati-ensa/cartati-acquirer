@@ -1,5 +1,7 @@
 package com.cartati.merchant.transaction;
 
+import com.cartati.merchant.client.SwitchClient;
+import com.cartati.merchant.client.dto.SwitchResponse;
 import com.cartati.merchant.transaction.dto.CreateTransactionRequest;
 import com.cartati.merchant.transaction.dto.TransactionResponse;
 import org.junit.jupiter.api.Test;
@@ -8,6 +10,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import java.time.Instant;
 import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -20,6 +23,7 @@ class TransactionServiceTest {
     private static final String MASKED = "411111******1111";
 
     @Mock TransactionRepository repository;
+    @Mock SwitchClient switchClient;
     @InjectMocks TransactionService service;
 
     private CreateTransactionRequest request() {
@@ -30,15 +34,26 @@ class TransactionServiceTest {
         return new CreateTransactionRequest("M1", "CMD-001", amount, "MAD", card);
     }
 
+    /** Construit un SwitchResponse AUTORISEE minimal. */
+    private SwitchResponse autorisee(String txId) {
+        return new SwitchResponse(txId, "AUTORISEE", null, "AUTH-001", false, MASKED, 1500L, "MAD", Instant.now());
+    }
+
+    /** Construit un SwitchResponse REFUSEE avec declineCode. */
+    private SwitchResponse refusee(String txId, String declineCode) {
+        return new SwitchResponse(txId, "REFUSEE", declineCode, null, false, MASKED, 1500L, "MAD", Instant.now());
+    }
+
     @Test
     void create_nouvelle_transaction_en_attente_avec_id_et_pan_masque() {
         when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001"))
             .thenReturn(Optional.empty());
+        when(switchClient.authorize(any()))
+            .thenAnswer(inv -> autorisee(inv.getArgument(0, com.cartati.merchant.client.dto.SwitchRequest.class).transactionId()));
 
         TransactionResponse response = service.create(request());
 
         assertThat(response.transactionId()).isNotBlank();
-        assertThat(response.status()).isEqualTo(TransactionStatus.EN_ATTENTE);
         assertThat(response.amountCents()).isEqualTo(1500L);
         assertThat(response.maskedPan()).isEqualTo(MASKED);
         assertThat(response.maskedPan()).doesNotContain("4111111111111111");
@@ -82,8 +97,8 @@ class TransactionServiceTest {
     void deux_demandes_simultanees_renvoient_la_transaction_gagnante() {
         Transaction gagnante = new Transaction("M1", "CMD-001", 1500, "MAD", MASKED);
         when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001"))
-            .thenReturn(Optional.empty())             // lecture avant insertion : rien
-            .thenReturn(Optional.of(gagnante));       // relecture après la violation de contrainte
+            .thenReturn(Optional.empty())
+            .thenReturn(Optional.of(gagnante));
         when(repository.saveAndFlush(any(Transaction.class)))
             .thenThrow(new DataIntegrityViolationException("uk merchant_id/order_reference"));
 
@@ -96,6 +111,8 @@ class TransactionServiceTest {
     void le_pan_est_masque_au_format_des_contrats_6_plus_4() {
         when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001"))
             .thenReturn(Optional.empty());
+        when(switchClient.authorize(any()))
+            .thenAnswer(inv -> autorisee(inv.getArgument(0, com.cartati.merchant.client.dto.SwitchRequest.class).transactionId()));
 
         assertThat(service.create(request(1500, "4111 1111 1111 1111")).maskedPan()).isEqualTo(MASKED);
     }
@@ -107,4 +124,55 @@ class TransactionServiceTest {
 
         assertThat(a.getTransactionId()).isNotEqualTo(b.getTransactionId());
     }
+
+    @Test
+    void create_switch_repond_autorisee_met_a_jour_le_statut() {
+        when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001"))
+            .thenReturn(Optional.empty());
+        when(switchClient.authorize(any()))
+            .thenAnswer(inv -> autorisee(inv.getArgument(0, com.cartati.merchant.client.dto.SwitchRequest.class).transactionId()));
+
+        TransactionResponse response = service.create(request());
+
+        assertThat(response.status()).isEqualTo(TransactionStatus.AUTORISEE);
+        assertThat(response.refusalCode()).isNull();
+    }
+
+    @Test
+    void create_switch_repond_refusee_met_a_jour_le_statut_et_le_code_refus() {
+        when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001"))
+            .thenReturn(Optional.empty());
+        when(switchClient.authorize(any()))
+            .thenAnswer(inv -> refusee(inv.getArgument(0, com.cartati.merchant.client.dto.SwitchRequest.class).transactionId(), "SOLDE_INSUFFISANT"));
+
+        TransactionResponse response = service.create(request());
+
+        assertThat(response.status()).isEqualTo(TransactionStatus.REFUSEE);
+        assertThat(response.refusalCode()).isEqualTo("SOLDE_INSUFFISANT");
+    }
+
+    @Test
+    void create_switch_timeout_leve_SwitchCallException_et_statut_reste_EN_ATTENTE() {
+        when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001"))
+            .thenReturn(Optional.empty());
+        when(switchClient.authorize(any()))
+            .thenThrow(new RuntimeException("timeout"));
+
+        assertThatThrownBy(() -> service.create(request()))
+            .isInstanceOf(SwitchCallException.class);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void create_switch_erreur_reseau_leve_SwitchCallException() {
+        when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001"))
+            .thenReturn(Optional.empty());
+        when(switchClient.authorize(any()))
+            .thenThrow(new RuntimeException("connection refused"));
+
+        assertThatThrownBy(() -> service.create(request()))
+            .isInstanceOf(SwitchCallException.class)
+            .hasMessageContaining("Switch injoignable");
+    }
+
 }
