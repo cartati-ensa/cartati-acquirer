@@ -20,6 +20,12 @@ spring:
           predicates:
             - Path=/api/issuer/cards/*/block
             - Method=POST
+        # CFL-36 : paiement en ligne (création, suivi, OTP). Accès public limité par PublicRoutes.
+        - id: merchant-service-transactions
+          uri: lb://merchant-service
+          predicates:
+            - Path=/api/transactions,/api/transactions/**
+
 eureka:
   client:
     service-url:
