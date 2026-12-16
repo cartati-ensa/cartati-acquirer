@@ -34,7 +34,7 @@ module.exports = function (config) {
     browsers: ['Chrome'],
     // Jenkins / Docker : npm run test:ci (Chrome sans interface, --no-sandbox nécessaire en root)
     customLaunchers: {
-      ChromeHeadlessCI: { base: 'ChromeHeadless', flags: ['--no-sandbox', '--disable-gpu'] },
+      ChromeHeadlessCI: { base: 'ChromeHeadless', flags: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'] },
     },
     restartOnFileChange: true
   });

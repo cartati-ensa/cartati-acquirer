@@ -2,6 +2,10 @@ server:
   port: 8082
 
 spring:
+  jackson:
+    deserialization:
+      # Piège « montant décimal » : 15.5 dans amountCents est refusé (400) au lieu d'être tronqué à 15
+      accept-float-as-int: false
   application:
     name: merchant-service
   datasource:
@@ -33,4 +37,3 @@ switch:
   url: ${SWITCH_URL:http://switch-service:8083}
   # Timeout A→B : 8 s selon contrat CFL-21 (connexion + lecture)
   timeout-ms: ${SWITCH_TIMEOUT_MS:8000}
-

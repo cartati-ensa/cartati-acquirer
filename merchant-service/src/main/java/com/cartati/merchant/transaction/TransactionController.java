@@ -1,6 +1,7 @@
 package com.cartati.merchant.transaction;
 
 import com.cartati.merchant.transaction.dto.CreateTransactionRequest;
+import com.cartati.merchant.transaction.dto.OtpRequest;
 import com.cartati.merchant.transaction.dto.TransactionResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -16,5 +17,18 @@ public class TransactionController {
     @PostMapping
     public ResponseEntity<TransactionResponse> create(@Valid @RequestBody CreateTransactionRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(req));
+    }
+
+    /** État courant : la boutique l'interroge quand la réponse est EN_ATTENTE. */
+    @GetMapping("/{transactionId}")
+    public TransactionResponse get(@PathVariable String transactionId) {
+        return service.findById(transactionId);
+    }
+
+    /** OTP saisi par le porteur pour un paiement en ligne. */
+    @PostMapping("/{transactionId}/otp")
+    public TransactionResponse submitOtp(@PathVariable String transactionId,
+                                         @Valid @RequestBody OtpRequest req) {
+        return service.submitOtp(transactionId, req.otp());
     }
 }

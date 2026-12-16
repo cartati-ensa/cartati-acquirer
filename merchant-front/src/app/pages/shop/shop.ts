@@ -2,10 +2,11 @@ import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CATALOG, CartService, Product } from '../../core/cart.service';
 import { formatMad } from '../../core/money';
+import { ProductArt } from '../../shared/product-art';
 
 @Component({
   selector: 'app-shop',
-  imports: [RouterLink],
+  imports: [RouterLink, ProductArt],
   templateUrl: './shop.html',
   styleUrl: './shop.scss',
 })

@@ -108,6 +108,7 @@ export class MockPaymentApi extends PaymentApi {
   private reply(result: PaymentResult): Observable<PaymentResult> {
     return of({ ...result }).pipe(delay(this.latencyMs));
   }
+
 }
 
 function approved(base: PaymentResult): PaymentResult {

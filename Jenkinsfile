@@ -1,20 +1,40 @@
-// Pipeline cartati-acquirer: CFL-27 (Jenkins) / CFL-28 (images) / CFL-29 (déploiement)
+// Pipeline cartati-acquirer — CFL-27 (Jenkins) / CFL-28 (images) / CFL-29 (déploiement)
+// Jenkins : https://cartati-ensa.duckdns.org/jenkins/
+//
+// Sur chaque branche et PR : build + tests de merchant-service, du socle et de merchant-front.
+// Sur main uniquement : 5 images publiées sur ghcr.io/cartati-ensa (tag b<build>-<sha court> + latest).
+//   - merchant-service                                  contexte = racine du dépôt
+//   - discovery-service, gateway-service, user-service  contexte = socle/ (projet Maven séparé)
+//   - merchant-front                                    contexte = merchant-front/
 pipeline {
     agent any
+    options {
+        disableConcurrentBuilds()   // VM partagée : un build à la fois par branche
+        timestamps()
+    }
     environment {
-        REGISTRY = credentials('registry-url')   // ghcr.io
-        ORG      = 'cartati-ensa'
-        MODULES  = 'merchant-service'
+        REGISTRY      = credentials('registry-url')   // ghcr.io
+        ORG           = 'cartati-ensa'
+        APP_MODULES   = 'merchant-service'
+        SOCLE_MODULES = 'discovery-service gateway-service user-service'
     }
     stages {
-        stage('Build') {
-            steps { sh 'mvn -B clean package -DskipTests' }
-        }
-        stage('Tests') {
-            steps { sh 'mvn -B verify' }
+        stage('Build + tests') {
+            parallel {
+                stage('merchant-service') {
+                    steps { sh 'mvn -B clean verify' }
+                }
+                stage('socle') {
+                    steps { sh 'mvn -B -f socle/pom.xml clean verify' }
+                }
+            }
             post { always { junit allowEmptyResults: true, testResults: '**/target/surefire-reports/*.xml' } }
         }
-        // CFL-25 : décommenter quand le profil contract-tests existe
+        stage('merchant-front') {
+            // npm ci + tests Karma (Chromium) dans un conteneur : rien à installer dans Jenkins
+            steps { sh 'docker build --target test merchant-front' }
+        }
+        // CFL-25 : décommenter quand le profil contract-tests existe côté acquirer
         // stage('Tests de contrat') {
         //     steps { sh 'mvn -B -Pcontract-tests verify' }
         // }
@@ -24,12 +44,17 @@ pipeline {
                 script { env.TAG = "b${env.BUILD_NUMBER}-${env.GIT_COMMIT.take(7)}" }
                 withCredentials([usernamePassword(credentialsId: 'registry-credentials', usernameVariable: 'U', passwordVariable: 'P')]) {
                     sh '''
+                      set -e
                       echo "$P" | docker login "$REGISTRY" -u "$U" --password-stdin
-                      for m in $MODULES; do
-                        docker build -f $m/Dockerfile -t $REGISTRY/$ORG/$m:$TAG -t $REGISTRY/$ORG/$m:latest .
-                        docker push $REGISTRY/$ORG/$m:$TAG
-                        docker push $REGISTRY/$ORG/$m:latest
-                      done
+                      push() {   # $1 = nom de l'image, $2 = Dockerfile, $3 = contexte
+                        docker build -f "$2" -t "$REGISTRY/$ORG/$1:$TAG" -t "$REGISTRY/$ORG/$1:latest" "$3"
+                        docker push "$REGISTRY/$ORG/$1:$TAG"
+                        docker push "$REGISTRY/$ORG/$1:latest"
+                      }
+                      for m in $APP_MODULES; do push "$m" "$m/Dockerfile" . ; done
+                      for m in $SOCLE_MODULES; do push "$m" "socle/$m/Dockerfile" socle ; done
+                      push merchant-front merchant-front/Dockerfile merchant-front
+                      docker logout "$REGISTRY"
                     '''
                 }
             }
@@ -38,9 +63,10 @@ pipeline {
             when { branch 'main' }
             steps {
                 // CFL-29 : décommenter quand /opt/cartati/deploy.sh de Tifawt est livré
-                echo 'TODO CFL-29 : déploiement'
-                // sh 'for m in $MODULES; do /opt/cartati/deploy.sh $m $TAG; done'
+                echo "TODO CFL-29 : déployer le tag ${env.TAG}"
+                // sh 'for m in $APP_MODULES $SOCLE_MODULES merchant-front; do /opt/cartati/deploy.sh $m $TAG; done'
             }
         }
     }
+    post { always { sh 'docker image prune -f || true' } }
 }

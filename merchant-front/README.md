@@ -11,8 +11,8 @@ npm run build        # dist/merchant-front/browser
 ```
 Node 20.19+ ou 22.12+ requis.
 
-## Mode démo (par défaut)
-`src/environments/environment.ts` → `useMock: true` : l'API de paiement est simulée dans le navigateur
+## Mode démo (`npm start`) et mode réel (`npm run build`)
+`npm start` utilise `environment.ts` → `useMock: true` : l'API de paiement est simulée dans le navigateur
 avec les mêmes statuts et codes de refus que les contrats (CFL-23). Cartes de test (expiration 12/30, CVV 123) :
 
 | Carte | Scénario |
@@ -24,16 +24,20 @@ avec les mêmes statuts et codes de refus que les contrats (CFL-23). Cartes de t
 | 4000 0000 0000 0051 | Banque lente : en attente, puis `ANNULEE` + `BANQUE_INDISPONIBLE` |
 | CVV `000` | Refusé `SUSPICION_FRAUDE` |
 
-Quand CFL-35 est mergé : `useMock: false` → appels réels via la Gateway.
+`npm run build` (déploiement) utilise `environment.prod.ts` → `useMock: false` : appels réels à merchant-service via la Gateway (`/api`). Pour tester l'API réelle en local, passer `useMock` à `false` dans `environment.ts` (proxy `/api` → `http://localhost:8080`).
 
-## API attendue de merchant-service (à confirmer dans CFL-35)
+## API de merchant-service
 | Appel | Rôle |
 |-------|------|
-| `POST /api/transactions` | crée la transaction et l'envoie au switch (corps : `merchantId`, `orderReference`, `amountCents`, `currency`, `cardNumber`, `expiryMonth`, `expiryYear`, `cvv`) |
+| `POST /api/transactions` | crée la transaction et l'envoie au switch (corps : `merchantId`, `orderReference`, `amountCents`, `currency`, `cardNumber`, `expiryMonth`, `expiryYear` sur 4 chiffres, `cvv`) ; 503 `SWITCH_UNAVAILABLE` si le switch ne répond pas |
 | `POST /api/transactions/{id}/otp` | `{ "otp": "123456" }` |
 | `GET /api/transactions/{id}` | état courant (après un timeout) |
 
-Réponse : `transactionId`, `status`, `declineCode` (ou `refusalCode`), `otpRequired`, `authorizationCode`, `maskedPan`, `amountCents`.
+Réponse : `transactionId`, `status`, `refusalCode`, `otpRequired`, `authorizationCode`, `maskedPan`, `amountCents`. 404 `TRANSACTION_NOT_FOUND`, 409 `INVALID_STATE` (OTP non attendu).
+
+## Sécurité
+L'image Nginx envoie une CSP stricte et les en-têtes de sécurité (`security-headers.conf`) ; le CSS critique
+n'est pas mis en ligne au build, car il ajouterait un `onload` interdit par la CSP.
 
 ## Règles respectées
 - Montants en **centimes** partout ; la conversion en dirhams ne sert qu'à l'affichage.

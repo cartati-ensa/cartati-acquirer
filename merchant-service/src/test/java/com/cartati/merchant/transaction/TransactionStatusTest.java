@@ -30,7 +30,7 @@ class TransactionStatusTest {
 
     @Test
     void changeStatus_interdit_leve_une_exception() {
-        Transaction t = new Transaction("M1", "CMD-001", 1500, "MAD", "4111********1111");
+        Transaction t = new Transaction("M1", "CMD-001", com.cartati.merchant.money.Money.fromCents(1500), "MAD", "4111********1111");
 
         assertThatThrownBy(() -> t.changeStatus(TransactionStatus.REMBOURSEE, null))
             .isInstanceOf(IllegalStateException.class)
@@ -39,7 +39,7 @@ class TransactionStatusTest {
 
     @Test
     void changeStatus_valide_met_a_jour_le_statut() {
-        Transaction t = new Transaction("M1", "CMD-001", 1500, "MAD", "4111********1111");
+        Transaction t = new Transaction("M1", "CMD-001", com.cartati.merchant.money.Money.fromCents(1500), "MAD", "4111********1111");
 
         t.changeStatus(TransactionStatus.REFUSEE, "SOLDE_INSUFFISANT");
 

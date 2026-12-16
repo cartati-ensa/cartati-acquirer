@@ -1,4 +1,8 @@
 spring:
+  jackson:
+    deserialization:
+      # Piège « montant décimal » : 15.5 dans amountCents est refusé (400) au lieu d'être tronqué à 15
+      accept-float-as-int: false
   datasource:
     url: jdbc:h2:mem:merchant;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
     username: sa

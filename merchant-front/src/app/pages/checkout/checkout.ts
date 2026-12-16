@@ -1,4 +1,5 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Observable, Subscription, takeWhile, timer, switchMap, last } from 'rxjs';
@@ -57,6 +58,19 @@ export class Checkout {
 
   protected readonly otpForm = this.fb.nonNullable.group({
     otp: ['', [Validators.required, Validators.pattern(/^\d{6}$/)]],
+  });
+
+  /** Aperçu de la carte pendant la saisie (le CVV n'y figure jamais). */
+  private readonly cardValue = toSignal(this.form.controls.cardNumber.valueChanges, { initialValue: '' });
+  private readonly expiryValue = toSignal(this.form.controls.expiry.valueChanges, { initialValue: '' });
+  protected readonly previewNumber = computed(() => {
+    const digits = digitsOnly(this.cardValue() ?? '').padEnd(16, '•');
+    return digits.replace(/(.{4})/g, '$1 ').trim();
+  });
+  protected readonly previewExpiry = computed(() => this.expiryValue() || 'MM/AA');
+  protected readonly previewNetwork = computed(() => {
+    const first = digitsOnly(this.cardValue() ?? '').charAt(0);
+    return first === '4' ? 'VISA' : first === '5' ? 'Mastercard' : '';
   });
 
   constructor() {

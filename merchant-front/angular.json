@@ -33,6 +33,10 @@
               }
             ],
             "styles": [
+              "@fontsource-variable/bricolage-grotesque/index.css",
+              "@fontsource/instrument-sans/400.css",
+              "@fontsource/instrument-sans/500.css",
+              "@fontsource/instrument-sans/600.css",
               "src/styles.scss"
             ]
           },
@@ -50,7 +54,21 @@
                   "maximumError": "8kB"
                 }
               ],
-              "outputHashing": "all"
+              "outputHashing": "all",
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.prod.ts"
+                }
+              ],
+              "optimization": {
+                "scripts": true,
+                "styles": {
+                  "minify": true,
+                  "inlineCritical": false
+                },
+                "fonts": true
+              }
             },
             "development": {
               "optimization": false,
@@ -95,6 +113,10 @@
               }
             ],
             "styles": [
+              "@fontsource-variable/bricolage-grotesque/index.css",
+              "@fontsource/instrument-sans/400.css",
+              "@fontsource/instrument-sans/500.css",
+              "@fontsource/instrument-sans/600.css",
               "src/styles.scss"
             ],
             "karmaConfig": "karma.conf.js"

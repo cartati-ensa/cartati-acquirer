@@ -4,6 +4,7 @@ import com.cartati.merchant.client.SwitchClient;
 import com.cartati.merchant.client.dto.SwitchRequest;
 import com.cartati.merchant.client.dto.SwitchResponse;
 import com.cartati.merchant.masking.PanMasker;
+import com.cartati.merchant.money.Money;
 import com.cartati.merchant.transaction.dto.CreateTransactionRequest;
 import com.cartati.merchant.transaction.dto.TransactionResponse;
 import java.time.Instant;
@@ -14,6 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClientException;
 
 @Service
 public class TransactionService {
@@ -50,7 +52,7 @@ public class TransactionService {
         }
 
         Transaction t = new Transaction(req.merchantId(), req.orderReference(),
-                req.amountCents(), req.currency(), maskedPan);
+                Money.fromCents(req.amountCents()), req.currency(), maskedPan);
         try {
             repository.saveAndFlush(t);
         } catch (DataIntegrityViolationException concurrentInsert) {
@@ -73,9 +75,40 @@ public class TransactionService {
         return TransactionResponse.from(t);
     }
 
+    /** État courant d'une transaction (interrogé par la boutique après un délai ou un OTP). */
+    public TransactionResponse findById(String transactionId) {
+        return repository.findById(transactionId)
+                .map(TransactionResponse::from)
+                .orElseThrow(() -> new TransactionNotFoundException(transactionId));
+    }
+
+    /**
+     * Transmet l'OTP saisi par le porteur au switch (contrat A→B : POST /api/v1/authorizations/{id}/otp).
+     * Seulement si la transaction est EN_ATTENTE et qu'un OTP a été demandé. L'OTP n'est jamais journalisé.
+     */
+    public TransactionResponse submitOtp(String transactionId, String otp) {
+        Transaction t = repository.findById(transactionId)
+                .orElseThrow(() -> new TransactionNotFoundException(transactionId));
+        if (t.getStatus() != TransactionStatus.EN_ATTENTE || !t.isOtpRequired()) {
+            throw new InvalidTransactionStateException(
+                    "Aucun OTP attendu pour la transaction " + transactionId);
+        }
+        MDC.put("transactionId", transactionId);
+        try {
+            SwitchResponse resp = switchClient.submitOtp(transactionId, otp);
+            applyResponse(t, resp);
+        } catch (RestClientException e) {
+            log.warn("Switch injoignable pour l'OTP : {}", e.getClass().getSimpleName());
+            throw new SwitchCallException(transactionId, e);
+        } finally {
+            MDC.remove("transactionId");
+        }
+        return TransactionResponse.from(t);
+    }
+
     /**
      * Appel au switch (hors transaction Spring).
-     * En cas de timeout/erreur réseau/réponse invalide : transaction reste EN_ATTENTE.
+     * Timeout ou erreur réseau : la transaction reste EN_ATTENTE, jamais AUTORISEE par défaut.
      */
     void callSwitch(Transaction t, CreateTransactionRequest req) {
         SwitchRequest switchReq = new SwitchRequest(
@@ -84,8 +117,8 @@ public class TransactionService {
                 t.getCurrency(),
                 "ECOMMERCE",
                 new SwitchRequest.CardData(
-                        req.cardNumber(),
-                        0, 0, null),   // expiryMonth/Year/cvv à compléter quand le DTO les expose
+                        req.cardNumber().replaceAll("\\s", ""),
+                        req.expiryMonth(), req.expiryYear(), req.cvv()),
                 new SwitchRequest.MerchantData(
                         t.getMerchantId(), "", "WEB-01", null, "MA"),
                 Instant.now());
@@ -93,45 +126,54 @@ public class TransactionService {
         MDC.put("transactionId", t.getTransactionId());
         try {
             SwitchResponse resp = switchClient.authorize(switchReq);
-
-            // Vérification que la réponse concerne bien cette transaction
-            if (!t.getTransactionId().equals(resp.transactionId())) {
-                log.warn("transactionId incohérent dans la réponse switch : attendu={} reçu={}",
-                        t.getTransactionId(), resp.transactionId());
-                return; // transaction reste EN_ATTENTE
-            }
-
-            // Validation du statut retourné
-            TransactionStatus next;
-            try {
-                next = TransactionStatus.valueOf(resp.status());
-            } catch (IllegalArgumentException e) {
-                log.warn("Statut inconnu retourné par le switch : {}", resp.status());
-                return; // transaction reste EN_ATTENTE
-            }
-
-            // Validation du declineCode si présent
-            String declineCode = resp.declineCode();
-            if (declineCode != null && !VALID_DECLINE_CODES.contains(declineCode)) {
-                log.warn("declineCode inconnu retourné par le switch : {}", declineCode);
-                declineCode = null;
-            }
-
-            t.changeStatus(next, declineCode);
-            repository.save(t);
-            log.info("Switch répondu status={} declineCode={}", next, declineCode);
-
-        } catch (Exception e) {
-            // Timeout ou erreur réseau : transaction reste EN_ATTENTE, jamais AUTORISEE par défaut
-            log.warn("Switch injoignable pour transactionId={} : {}", t.getTransactionId(), e.getMessage());
+            applyResponse(t, resp);
+        } catch (RestClientException e) {
+            log.warn("Switch injoignable : {}", e.getClass().getSimpleName());
             throw new SwitchCallException(t.getTransactionId(), e);
         } finally {
             MDC.remove("transactionId");
         }
     }
 
+    /** Contrôle la réponse du switch puis l'applique à la transaction. Une réponse incohérente est ignorée. */
+    private void applyResponse(Transaction t, SwitchResponse resp) {
+        if (resp == null || !t.getTransactionId().equals(resp.transactionId())) {
+            log.warn("Réponse switch ignorée : transactionId incohérent");
+            return; // transaction inchangée
+        }
+
+        TransactionStatus next;
+        try {
+            next = TransactionStatus.valueOf(resp.status());
+        } catch (IllegalArgumentException | NullPointerException e) {
+            log.warn("Statut inconnu retourné par le switch : {}", resp.status());
+            return;
+        }
+
+        String declineCode = resp.declineCode();
+        if (declineCode != null && !VALID_DECLINE_CODES.contains(declineCode)) {
+            log.warn("declineCode inconnu retourné par le switch : {}", declineCode);
+            declineCode = null;
+        }
+
+        // Le switch renvoie le montant (contrat A→B) : s'il diffère, la réponse ne concerne pas ce paiement
+        if (resp.amount() > 0 && !Money.same(Money.fromCents(resp.amount()), t.getAmount())) {
+            log.warn("Réponse switch ignorée : montant différent de la transaction");
+            return;
+        }
+
+        if (next != t.getStatus() && !t.getStatus().canTransitionTo(next)) {
+            log.warn("Transition refusée {} -> {} : réponse switch ignorée", t.getStatus(), next);
+            return;
+        }
+
+        t.applyDecision(next, declineCode, resp.otpRequired(), resp.authorizationCode());
+        repository.save(t);
+        log.info("Switch répondu status={} declineCode={} otpRequired={}", next, declineCode, t.isOtpRequired());
+    }
+
     private static TransactionResponse replay(Transaction existing, CreateTransactionRequest req, String maskedPan) {
-        boolean sameContent = existing.getAmountCents() == req.amountCents()
+        boolean sameContent = Money.same(existing.getAmount(), Money.fromCents(req.amountCents()))
                 && existing.getCurrency().equals(req.currency())
                 && existing.getMaskedPan().equals(maskedPan);
         if (!sameContent) {

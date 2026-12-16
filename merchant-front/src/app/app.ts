@@ -13,4 +13,5 @@ export class App {
   protected readonly cart = inject(CartService);
   protected readonly merchantName = environment.merchantName;
   protected readonly useMock = environment.useMock;
+
 }

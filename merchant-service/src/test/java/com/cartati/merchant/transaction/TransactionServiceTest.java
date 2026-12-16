@@ -10,6 +10,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.web.client.ResourceAccessException;
+import com.cartati.merchant.client.dto.SwitchRequest;
+import org.mockito.ArgumentCaptor;
 import java.time.Instant;
 import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,7 +34,7 @@ class TransactionServiceTest {
     }
 
     private CreateTransactionRequest request(long amount, String card) {
-        return new CreateTransactionRequest("M1", "CMD-001", amount, "MAD", card);
+        return new CreateTransactionRequest("M1", "CMD-001", amount, "MAD", card, 12, 2030, "123");
     }
 
     /** Construit un SwitchResponse AUTORISEE minimal. */
@@ -62,7 +65,7 @@ class TransactionServiceTest {
 
     @Test
     void create_meme_demande_deux_fois_ne_cree_qu_une_transaction() {
-        Transaction existante = new Transaction("M1", "CMD-001", 1500, "MAD", MASKED);
+        Transaction existante = new Transaction("M1", "CMD-001", com.cartati.merchant.money.Money.fromCents(1500), "MAD", MASKED);
         when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001"))
             .thenReturn(Optional.of(existante));
 
@@ -74,7 +77,7 @@ class TransactionServiceTest {
 
     @Test
     void meme_commande_avec_un_montant_different_est_un_conflit() {
-        Transaction existante = new Transaction("M1", "CMD-001", 1500, "MAD", MASKED);
+        Transaction existante = new Transaction("M1", "CMD-001", com.cartati.merchant.money.Money.fromCents(1500), "MAD", MASKED);
         when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001"))
             .thenReturn(Optional.of(existante));
 
@@ -85,7 +88,7 @@ class TransactionServiceTest {
 
     @Test
     void meme_commande_avec_une_autre_carte_est_un_conflit() {
-        Transaction existante = new Transaction("M1", "CMD-001", 1500, "MAD", MASKED);
+        Transaction existante = new Transaction("M1", "CMD-001", com.cartati.merchant.money.Money.fromCents(1500), "MAD", MASKED);
         when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001"))
             .thenReturn(Optional.of(existante));
 
@@ -95,7 +98,7 @@ class TransactionServiceTest {
 
     @Test
     void deux_demandes_simultanees_renvoient_la_transaction_gagnante() {
-        Transaction gagnante = new Transaction("M1", "CMD-001", 1500, "MAD", MASKED);
+        Transaction gagnante = new Transaction("M1", "CMD-001", com.cartati.merchant.money.Money.fromCents(1500), "MAD", MASKED);
         when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001"))
             .thenReturn(Optional.empty())
             .thenReturn(Optional.of(gagnante));
@@ -119,8 +122,8 @@ class TransactionServiceTest {
 
     @Test
     void les_identifiants_generes_sont_uniques() {
-        Transaction a = new Transaction("M1", "A", 100, "MAD", MASKED);
-        Transaction b = new Transaction("M1", "B", 100, "MAD", MASKED);
+        Transaction a = new Transaction("M1", "A", com.cartati.merchant.money.Money.fromCents(100), "MAD", MASKED);
+        Transaction b = new Transaction("M1", "B", com.cartati.merchant.money.Money.fromCents(100), "MAD", MASKED);
 
         assertThat(a.getTransactionId()).isNotEqualTo(b.getTransactionId());
     }
@@ -156,7 +159,7 @@ class TransactionServiceTest {
         when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001"))
             .thenReturn(Optional.empty());
         when(switchClient.authorize(any()))
-            .thenThrow(new RuntimeException("timeout"));
+            .thenThrow(new ResourceAccessException("timeout"));
 
         assertThatThrownBy(() -> service.create(request()))
             .isInstanceOf(SwitchCallException.class);
@@ -168,11 +171,141 @@ class TransactionServiceTest {
         when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001"))
             .thenReturn(Optional.empty());
         when(switchClient.authorize(any()))
-            .thenThrow(new RuntimeException("connection refused"));
+            .thenThrow(new ResourceAccessException("connection refused"));
 
         assertThatThrownBy(() -> service.create(request()))
             .isInstanceOf(SwitchCallException.class)
             .hasMessageContaining("Switch injoignable");
     }
 
+    /** SwitchResponse EN_ATTENTE avec OTP demandé. */
+    private SwitchResponse otpDemande(String txId) {
+        return new SwitchResponse(txId, "EN_ATTENTE", null, null, true, MASKED, 1500L, "MAD", Instant.now());
+    }
+
+    @Test
+    void la_date_d_expiration_et_le_cvv_sont_transmis_au_switch() {
+        when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001")).thenReturn(Optional.empty());
+        when(switchClient.authorize(any()))
+            .thenAnswer(inv -> autorisee(inv.getArgument(0, SwitchRequest.class).transactionId()));
+
+        service.create(request());
+
+        ArgumentCaptor<SwitchRequest> sent = ArgumentCaptor.forClass(SwitchRequest.class);
+        verify(switchClient).authorize(sent.capture());
+        assertThat(sent.getValue().card().expiryMonth()).isEqualTo(12);
+        assertThat(sent.getValue().card().expiryYear()).isEqualTo(2030);
+        assertThat(sent.getValue().card().cvv()).isEqualTo("123");
+    }
+
+    @Test
+    void reponse_autorisee_conserve_le_code_d_autorisation() {
+        when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001")).thenReturn(Optional.empty());
+        when(switchClient.authorize(any()))
+            .thenAnswer(inv -> autorisee(inv.getArgument(0, SwitchRequest.class).transactionId()));
+
+        TransactionResponse response = service.create(request());
+
+        assertThat(response.authorizationCode()).isEqualTo("AUTH-001");
+        assertThat(response.otpRequired()).isFalse();
+    }
+
+    @Test
+    void otp_demande_laisse_la_transaction_en_attente_sans_erreur() {
+        when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001")).thenReturn(Optional.empty());
+        when(switchClient.authorize(any()))
+            .thenAnswer(inv -> otpDemande(inv.getArgument(0, SwitchRequest.class).transactionId()));
+
+        TransactionResponse response = service.create(request());
+
+        assertThat(response.status()).isEqualTo(TransactionStatus.EN_ATTENTE);
+        assertThat(response.otpRequired()).isTrue();
+        assertThat(response.authorizationCode()).isNull();
+    }
+
+    @Test
+    void reponse_switch_pour_une_autre_transaction_est_ignoree() {
+        when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001")).thenReturn(Optional.empty());
+        when(switchClient.authorize(any())).thenReturn(autorisee("autre-id"));
+
+        TransactionResponse response = service.create(request());
+
+        assertThat(response.status()).isEqualTo(TransactionStatus.EN_ATTENTE);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void submitOtp_valide_autorise_la_transaction() {
+        Transaction t = new Transaction("M1", "CMD-001", com.cartati.merchant.money.Money.fromCents(1500), "MAD", MASKED);
+        t.applyDecision(TransactionStatus.EN_ATTENTE, null, true, null);
+        when(repository.findById(t.getTransactionId())).thenReturn(Optional.of(t));
+        when(switchClient.submitOtp(t.getTransactionId(), "482913")).thenReturn(autorisee(t.getTransactionId()));
+
+        TransactionResponse response = service.submitOtp(t.getTransactionId(), "482913");
+
+        assertThat(response.status()).isEqualTo(TransactionStatus.AUTORISEE);
+        assertThat(response.otpRequired()).isFalse();
+    }
+
+    @Test
+    void submitOtp_invalide_refuse_avec_OTP_INVALIDE() {
+        Transaction t = new Transaction("M1", "CMD-001", com.cartati.merchant.money.Money.fromCents(1500), "MAD", MASKED);
+        t.applyDecision(TransactionStatus.EN_ATTENTE, null, true, null);
+        when(repository.findById(t.getTransactionId())).thenReturn(Optional.of(t));
+        when(switchClient.submitOtp(t.getTransactionId(), "000000"))
+            .thenReturn(refusee(t.getTransactionId(), "OTP_INVALIDE"));
+
+        TransactionResponse response = service.submitOtp(t.getTransactionId(), "000000");
+
+        assertThat(response.status()).isEqualTo(TransactionStatus.REFUSEE);
+        assertThat(response.refusalCode()).isEqualTo("OTP_INVALIDE");
+    }
+
+    @Test
+    void submitOtp_sans_otp_attendu_est_un_conflit() {
+        Transaction t = new Transaction("M1", "CMD-001", com.cartati.merchant.money.Money.fromCents(1500), "MAD", MASKED);
+        when(repository.findById(t.getTransactionId())).thenReturn(Optional.of(t));
+
+        assertThatThrownBy(() -> service.submitOtp(t.getTransactionId(), "482913"))
+            .isInstanceOf(InvalidTransactionStateException.class);
+        verifyNoInteractions(switchClient);
+    }
+
+    @Test
+    void findById_inconnu_leve_TransactionNotFoundException() {
+        when(repository.findById("inconnu")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.findById("inconnu"))
+            .isInstanceOf(TransactionNotFoundException.class);
+    }
+
+    @Test
+    void reponse_switch_avec_un_autre_montant_est_ignoree() {
+        when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001")).thenReturn(Optional.empty());
+        when(switchClient.authorize(any())).thenAnswer(inv -> new SwitchResponse(
+            inv.getArgument(0, com.cartati.merchant.client.dto.SwitchRequest.class).transactionId(),
+            "AUTORISEE", null, "AUTH-001", false, MASKED, 150000L, "MAD", Instant.now()));
+
+        TransactionResponse response = service.create(request());
+
+        assertThat(response.status()).isEqualTo(TransactionStatus.EN_ATTENTE);
+        assertThat(response.amountCents()).isEqualTo(1500L);
+    }
+
+    @Test
+    void montant_stocke_en_bigdecimal_et_envoye_en_centimes() {
+        when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001")).thenReturn(Optional.empty());
+        when(switchClient.authorize(any()))
+            .thenAnswer(inv -> autorisee(inv.getArgument(0, com.cartati.merchant.client.dto.SwitchRequest.class).transactionId()));
+
+        service.create(request());
+
+        org.mockito.ArgumentCaptor<Transaction> saved = org.mockito.ArgumentCaptor.forClass(Transaction.class);
+        org.mockito.Mockito.verify(repository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getAmount()).isEqualByComparingTo("15.00");
+        org.mockito.ArgumentCaptor<com.cartati.merchant.client.dto.SwitchRequest> sent =
+            org.mockito.ArgumentCaptor.forClass(com.cartati.merchant.client.dto.SwitchRequest.class);
+        org.mockito.Mockito.verify(switchClient).authorize(sent.capture());
+        assertThat(sent.getValue().amount()).isEqualTo(1500L);
+    }
 }

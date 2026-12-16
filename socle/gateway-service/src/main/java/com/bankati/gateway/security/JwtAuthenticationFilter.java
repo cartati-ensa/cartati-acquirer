@@ -15,14 +15,13 @@ import reactor.core.publisher.Mono;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 
 /**
  * CFL-33 – Filtre JWT global.
  *
  * Pour chaque requête :
  * 1. Supprime X-User-Id et X-User-Role envoyés par le client (ne jamais faire confiance à l'appelant).
- * 2. Laisse passer les routes publiques sans token (login).
+ * 2. Laisse passer les routes publiques sans token (login, paiement en ligne : voir PublicRoutes).
  * 3. Pour toutes les autres routes : vérifie le JWT dans Authorization: Bearer <token>.
  * 4. Injecte X-User-Id et X-User-Role extraits du token vérifié.
  * 5. Rejette avec 401 si token absent, invalide ou expiré.
@@ -35,10 +34,6 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     private static final String USER_ROLE_HEADER = "X-User-Role";
     private static final String AUTHORIZATION_HEADER = "Authorization";
     private static final String BEARER_PREFIX = "Bearer ";
-
-    private static final List<String> PUBLIC_PATHS = List.of(
-            "/api/auth/login"
-    );
 
     private static final String CHANGE_PASSWORD_PATH = "/api/auth/change-password";
 
@@ -61,9 +56,9 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                 .build();
         exchange = exchange.mutate().request(sanitized).build();
 
-        // Étape 2 : routes publiques → pas de vérification JWT.
-        // Égalité stricte : avec startsWith, "/api/auth/login/../users" ou "/api/auth/loginX" passeraient sans token.
-        if (PUBLIC_PATHS.contains(path)) {
+        // Étape 2 : routes publiques → pas de vérification JWT (voir PublicRoutes).
+        // Correspondance exacte : avec startsWith, "/api/auth/login/../users" ou "/api/auth/loginX" passeraient sans token.
+        if (PublicRoutes.isPublic(exchange.getRequest().getMethod(), path)) {
             return chain.filter(exchange);
         }
 

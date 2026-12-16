@@ -8,6 +8,8 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+import java.util.Map;
+
 /**
  * Client HTTP vers le switch (contrat A→B, CFL-21).
  * Chemin : POST /api/v1/authorizations
@@ -50,6 +52,16 @@ public class SwitchClient {
                 .uri("/api/v1/authorizations")
                 .header("X-Transaction-Id", request.transactionId())
                 .body(request)
+                .retrieve()
+                .body(SwitchResponse.class);
+    }
+
+    /** Envoie l'OTP saisi par le porteur (contrat A→B : POST /api/v1/authorizations/{id}/otp). */
+    public SwitchResponse submitOtp(String transactionId, String otp) {
+        return restClient.post()
+                .uri("/api/v1/authorizations/{transactionId}/otp", transactionId)
+                .header("X-Transaction-Id", transactionId)
+                .body(Map.of("otp", otp))
                 .retrieve()
                 .body(SwitchResponse.class);
     }
