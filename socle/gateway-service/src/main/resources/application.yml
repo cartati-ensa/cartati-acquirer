@@ -15,7 +15,11 @@ spring:
           uri: lb://user-service
           predicates:
             - Path=/api/users/**
-
+        - id: issuer-service-card-blocking
+          uri: lb://issuer-service
+          predicates:
+            - Path=/api/issuer/cards/*/block
+            - Method=POST
 eureka:
   client:
     service-url:
