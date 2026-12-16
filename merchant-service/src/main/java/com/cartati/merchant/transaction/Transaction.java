@@ -1,6 +1,8 @@
 package com.cartati.merchant.transaction;
 
 import jakarta.persistence.*;
+import com.cartati.merchant.money.Money;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.Getter;
@@ -24,8 +26,9 @@ public class Transaction {
     @Column(name = "order_reference", nullable = false)
     private String orderReference;           // clé d'idempotence côté commerçant
 
-    @Column(name = "amount_cents", nullable = false)
-    private long amountCents;                // centimes, jamais double
+    /** Montant en dirhams, BigDecimal à 2 décimales (règle commune n° 1) ; en centimes seulement dans les messages. */
+    @Column(name = "amount", nullable = false, precision = 19, scale = 2)
+    private BigDecimal amount;
 
     @Column(nullable = false, length = 3)
     private String currency;
@@ -61,22 +64,30 @@ public class Transaction {
     @Version
     private Long version;                    // protège les accès concurrents
 
-    public Transaction(String merchantId, String orderReference, long amountCents,
+    public Transaction(String merchantId, String orderReference, BigDecimal amount,
                        String currency, String maskedPan) {
-        this(merchantId, orderReference, amountCents, currency, maskedPan, null);
+        this(merchantId, orderReference, amount, currency, maskedPan, null);
     }
 
-    public Transaction(String merchantId, String orderReference, long amountCents,
+    public Transaction(String merchantId, String orderReference, BigDecimal amount,
                        String currency, String maskedPan, UUID customerId) {
         this.customerId = customerId;
         this.transactionId = UUID.randomUUID().toString();
         this.merchantId = merchantId;
         this.orderReference = orderReference;
-        this.amountCents = amountCents;
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException("Le montant doit être strictement positif");
+        }
+        this.amount = amount.setScale(Money.SCALE, java.math.RoundingMode.UNNECESSARY);
         this.currency = currency;
         this.maskedPan = maskedPan;
         this.createdAt = Instant.now();
         this.updatedAt = this.createdAt;
+    }
+
+    /** Montant en centimes, pour les messages (contrats, réponses JSON). */
+    public long getAmountCents() {
+        return Money.toCents(amount);
     }
 
     public void changeStatus(TransactionStatus next, String refusalCode) {

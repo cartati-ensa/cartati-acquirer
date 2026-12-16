@@ -3,7 +3,6 @@ package com.cartati.merchant.customer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -11,8 +10,10 @@ import static org.mockito.Mockito.when;
 import com.cartati.merchant.customer.dto.AuthResponse;
 import com.cartati.merchant.customer.dto.LoginRequest;
 import com.cartati.merchant.customer.dto.RegisterRequest;
+import com.cartati.merchant.security.ShopTokenService;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,27 +22,33 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 @ExtendWith(MockitoExtension.class)
 class CustomerAuthServiceTest {
 
     @Mock CustomerRepository customers;
-    @Mock CustomerSessionRepository sessions;
+    @Mock ShopTokenService tokens;
     private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
     private CustomerAuthService service;
 
     @BeforeEach
     void setUp() {
-        service = new CustomerAuthService(customers, sessions, encoder);
+        service = new CustomerAuthService(customers, encoder, tokens);
     }
 
-    private Customer existing() {
+    private Customer sara() {
         return new Customer("Sara Alami", "sara@example.com", encoder.encode("motdepasse1"));
     }
 
+    private void tokenIssued() {
+        when(tokens.issue(any())).thenReturn(new ShopTokenService.IssuedToken("jwt", Instant.now().plusSeconds(3600)));
+    }
+
     @Test
-    void inscription_normalise_email_hache_le_mot_de_passe_et_ouvre_une_session() {
+    void inscription_normalise_email_hache_le_mot_de_passe_et_renvoie_un_jwt() {
         when(customers.existsByEmail("sara@example.com")).thenReturn(false);
+        tokenIssued();
 
         AuthResponse res = service.register(new RegisterRequest(" Sara Alami ", " Sara@Example.COM ", "motdepasse1"));
 
@@ -49,15 +56,10 @@ class CustomerAuthServiceTest {
         verify(customers).saveAndFlush(saved.capture());
         assertThat(saved.getValue().getEmail()).isEqualTo("sara@example.com");
         assertThat(saved.getValue().getFullName()).isEqualTo("Sara Alami");
-        assertThat(saved.getValue().getPasswordHash()).isNotEqualTo("motdepasse1");
+        assertThat(saved.getValue().getPasswordHash()).startsWith("$2");
         assertThat(encoder.matches("motdepasse1", saved.getValue().getPasswordHash())).isTrue();
-
-        ArgumentCaptor<CustomerSession> session = ArgumentCaptor.forClass(CustomerSession.class);
-        verify(sessions).save(session.capture());
-        assertThat(res.token()).isNotBlank();
-        // seul le SHA-256 du jeton est stocké
-        assertThat(session.getValue().getTokenHash()).isEqualTo(CustomerAuthService.sha256(res.token()));
-        assertThat(session.getValue().getTokenHash()).isNotEqualTo(res.token());
+        assertThat(res.token()).isEqualTo("jwt");
+        verify(tokens).issue(saved.getValue().getId());
     }
 
     @Test
@@ -70,73 +72,76 @@ class CustomerAuthServiceTest {
     }
 
     @Test
-    void connexion_ok() {
-        Customer c = existing();
+    void connexion_ok_remet_le_compteur_a_zero() {
+        Customer c = sara();
+        c.registerFailedLogin(Instant.now());
         when(customers.findByEmail("sara@example.com")).thenReturn(Optional.of(c));
+        tokenIssued();
 
         AuthResponse res = service.login(new LoginRequest("SARA@example.com", "motdepasse1"));
 
         assertThat(res.customer().id()).isEqualTo(c.getId());
-        verify(sessions).save(any());
+        assertThat(c.getFailedLoginAttempts()).isZero();
     }
 
     @Test
-    void connexion_mauvais_mot_de_passe_ou_email_inconnu_meme_erreur() {
-        when(customers.findByEmail("sara@example.com")).thenReturn(Optional.of(existing()));
+    void email_inconnu_et_mauvais_mot_de_passe_donnent_la_meme_erreur() {
+        when(customers.findByEmail("sara@example.com")).thenReturn(Optional.of(sara()));
         when(customers.findByEmail("inconnu@example.com")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.login(new LoginRequest("sara@example.com", "faux")))
+        assertThatThrownBy(() -> service.login(new LoginRequest("sara@example.com", "faux12345")))
                 .isInstanceOf(InvalidCredentialsException.class);
         assertThatThrownBy(() -> service.login(new LoginRequest("inconnu@example.com", "motdepasse1")))
                 .isInstanceOf(InvalidCredentialsException.class);
-        verify(sessions, never()).save(any());
+        verify(tokens, never()).issue(any());
     }
 
     @Test
-    void jeton_valide_donne_le_client() {
-        Customer c = existing();
-        String hash = CustomerAuthService.sha256("abc");
-        when(sessions.findById(hash)).thenReturn(Optional.of(
-                new CustomerSession(hash, c.getId(), Instant.now().plusSeconds(60))));
-        when(customers.findById(c.getId())).thenReturn(Optional.of(c));
+    void cinq_echecs_bloquent_le_compte_meme_avec_le_bon_mot_de_passe_ensuite() {
+        Customer c = sara();
+        when(customers.findByEmail("sara@example.com")).thenReturn(Optional.of(c));
 
-        assertThat(service.authenticate("Bearer abc")).isSameAs(c);
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> service.login(new LoginRequest("sara@example.com", "faux12345")))
+                    .isInstanceOf(InvalidCredentialsException.class);
+        }
+        assertThat(c.isLocked(Instant.now())).isTrue();
+        assertThatThrownBy(() -> service.login(new LoginRequest("sara@example.com", "motdepasse1")))
+                .isInstanceOf(AccountLockedException.class);
+        verify(tokens, never()).issue(any());
     }
 
     @Test
-    void jeton_expire_inconnu_ou_absent_donne_401() {
-        Customer c = existing();
-        String hash = CustomerAuthService.sha256("vieux");
-        lenient().when(sessions.findById(hash)).thenReturn(Optional.of(
-                new CustomerSession(hash, c.getId(), Instant.now().minusSeconds(1))));
-
-        assertThatThrownBy(() -> service.authenticate("Bearer vieux")).isInstanceOf(UnauthenticatedException.class);
-        assertThatThrownBy(() -> service.authenticate("Bearer inconnu")).isInstanceOf(UnauthenticatedException.class);
-        assertThatThrownBy(() -> service.authenticate(null)).isInstanceOf(UnauthenticatedException.class);
-        assertThatThrownBy(() -> service.authenticate("Basic abc")).isInstanceOf(UnauthenticatedException.class);
+    void blocage_leve_apres_15_minutes() {
+        Customer c = sara();
+        Instant t0 = Instant.now();
+        for (int i = 0; i < 5; i++) {
+            c.registerFailedLogin(t0);
+        }
+        assertThat(c.isLocked(t0.plusSeconds(14 * 60))).isTrue();
+        assertThat(c.isLocked(t0.plusSeconds(15 * 60))).isFalse();
     }
 
     @Test
-    void connexion_facultative_sans_entete_donne_vide() {
-        assertThat(service.authenticateIfPresent(null)).isEmpty();
-        assertThat(service.authenticateIfPresent("")).isEmpty();
+    void deconnexion_revoque_le_jeton() {
+        Jwt jwt = Jwt.withTokenValue("t").header("alg", "HS256").subject(UUID.randomUUID().toString())
+                .jti("jti-1").expiresAt(Instant.now().plusSeconds(60)).build();
+
+        service.logout(jwt);
+
+        verify(tokens).revoke(jwt);
     }
 
     @Test
-    void connexion_facultative_avec_jeton_invalide_donne_401() {
-        assertThatThrownBy(() -> service.authenticateIfPresent("Bearer inconnu"))
-                .isInstanceOf(UnauthenticatedException.class);
+    void sujet_invalide_donne_401() {
+        Jwt jwt = Jwt.withTokenValue("t").header("alg", "HS256").subject("pas-un-uuid").build();
+        assertThatThrownBy(() -> CustomerAuthService.customerId(jwt)).isInstanceOf(UnauthenticatedException.class);
     }
 
     @Test
-    void deconnexion_supprime_la_session() {
-        service.logout("Bearer abc");
-        verify(sessions).deleteById(CustomerAuthService.sha256("abc"));
-    }
-
-    @Test
-    void toString_des_requetes_sans_mot_de_passe() {
+    void toString_sans_mot_de_passe_ni_jeton() {
         assertThat(new RegisterRequest("Sara", "s@e.com", "secret123").toString()).doesNotContain("secret123");
         assertThat(new LoginRequest("s@e.com", "secret123").toString()).doesNotContain("secret123");
+        assertThat(new AuthResponse("jwt-secret", Instant.now(), null).toString()).doesNotContain("jwt-secret");
     }
 }

@@ -8,14 +8,15 @@ import com.cartati.merchant.transaction.TransactionService;
 import com.cartati.merchant.transaction.dto.TransactionResponse;
 import jakarta.validation.Valid;
 import java.util.List;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 /**
  * Comptes clients de la boutique de démonstration.
- * Publics sur la gateway (voir PublicRoutes) : le jeton de session est vérifié ici, pas par la gateway,
+ * Publics sur la gateway (voir PublicRoutes) : le JWT client est vérifié ici par Spring Security (SecurityConfig),
  * car ce n'est pas un utilisateur de la banque (user-service).
  */
 @RestController
@@ -41,19 +42,19 @@ public class CustomerController {
     }
 
     @PostMapping("/auth/logout")
-    public ResponseEntity<Void> logout(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        auth.logout(authorization);
+    public ResponseEntity<Void> logout(@AuthenticationPrincipal Jwt jwt) {
+        auth.logout(jwt);
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/auth/me")
-    public CustomerResponse me(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return CustomerResponse.from(auth.authenticate(authorization));
+    public CustomerResponse me(@AuthenticationPrincipal Jwt jwt) {
+        return CustomerResponse.from(auth.current(jwt));
     }
 
-    /** Historique des paiements du client connecté, du plus récent au plus ancien. */
+    /** Paiements du client connecté uniquement (identifiant tiré du jeton, jamais d'un paramètre). */
     @GetMapping("/orders")
-    public List<TransactionResponse> orders(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return transactions.findByCustomer(auth.authenticate(authorization).getId());
+    public List<TransactionResponse> orders(@AuthenticationPrincipal Jwt jwt) {
+        return transactions.findByCustomer(CustomerAuthService.customerId(jwt));
     }
 }

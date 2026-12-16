@@ -9,6 +9,8 @@ export class MockAuthApi extends AuthApi {
     ['demo@cartati.ma', { customer: { id: 'demo', fullName: 'Client Démo', email: 'demo@cartati.ma' }, password: 'demo1234' }],
   ]);
 
+  private readonly failures = new Map<string, number>();
+
   constructor(private readonly latencyMs = 400) {
     super();
   }
@@ -20,15 +22,22 @@ export class MockAuthApi extends AuthApi {
     }
     const customer: Customer = { id: crypto.randomUUID(), fullName: req.fullName.trim(), email };
     this.accounts.set(email, { customer, password: req.password });
-    return this.reply({ token: `mock-${customer.id}`, customer });
+    return this.reply(session(customer));
   }
 
   login(req: LoginRequest): Observable<Session> {
-    const account = this.accounts.get(req.email.trim().toLowerCase());
+    const email = req.email.trim().toLowerCase();
+    const account = this.accounts.get(email);
+    // Même règle que merchant-service : 5 échecs bloquent le compte
+    if ((this.failures.get(email) ?? 0) >= 5) {
+      return this.fail(new AuthError('ACCOUNT_LOCKED', 'Trop de tentatives : votre compte est bloqué 15 minutes. Réessayez plus tard.'));
+    }
     if (!account || account.password !== req.password) {
+      this.failures.set(email, (this.failures.get(email) ?? 0) + 1);
       return this.fail(new AuthError('INVALID_CREDENTIALS', 'E-mail ou mot de passe incorrect.'));
     }
-    return this.reply({ token: `mock-${account.customer.id}`, customer: account.customer });
+    this.failures.delete(email);
+    return this.reply(session(account.customer));
   }
 
   logout(): Observable<void> {
@@ -50,4 +59,8 @@ export class MockAuthApi extends AuthApi {
   private fail(error: AuthError): Observable<never> {
     return throwError(() => error).pipe(delay(this.latencyMs));
   }
+}
+
+function session(customer: Customer): Session {
+  return { token: `mock-${customer.id}`, expiresAt: new Date(Date.now() + 3_600_000).toISOString(), customer };
 }

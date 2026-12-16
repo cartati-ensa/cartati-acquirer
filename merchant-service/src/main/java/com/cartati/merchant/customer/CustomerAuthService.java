@@ -4,48 +4,38 @@ import com.cartati.merchant.customer.dto.AuthResponse;
 import com.cartati.merchant.customer.dto.CustomerResponse;
 import com.cartati.merchant.customer.dto.LoginRequest;
 import com.cartati.merchant.customer.dto.RegisterRequest;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
-import java.time.Duration;
+import com.cartati.merchant.security.ShopTokenService;
 import java.time.Instant;
-import java.util.Base64;
-import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 
 /**
- * Comptes clients de la boutique : inscription, connexion, déconnexion, résolution du jeton.
- *
- * Jeton opaque (32 octets aléatoires) plutôt qu'un JWT : la boutique n'a pas besoin de le
- * partager avec d'autres services, et la déconnexion le révoque vraiment.
+ * Comptes clients de la boutique : inscription, connexion (JWT), déconnexion (révocation du jeton).
+ * Jamais de mot de passe, de jeton ni d'e-mail dans les logs : seulement l'identifiant du client.
  */
 @Service
 public class CustomerAuthService {
 
     private static final Logger log = LoggerFactory.getLogger(CustomerAuthService.class);
-    static final Duration SESSION_DURATION = Duration.ofDays(7);
-    private static final String BEARER = "Bearer ";
 
     private final CustomerRepository customers;
-    private final CustomerSessionRepository sessions;
     private final PasswordEncoder passwordEncoder;
-    private final SecureRandom random = new SecureRandom();
-    /** Haché factice : un e-mail inconnu coûte le même temps qu'un mot de passe faux. */
+    private final ShopTokenService tokens;
+    /** Haché factice : un e-mail inconnu coûte le même temps qu'un mot de passe faux (pas d'énumération par le temps). */
     private final String dummyHash;
 
-    public CustomerAuthService(CustomerRepository customers, CustomerSessionRepository sessions,
-                               PasswordEncoder passwordEncoder) {
+    public CustomerAuthService(CustomerRepository customers, PasswordEncoder passwordEncoder, ShopTokenService tokens) {
         this.customers = customers;
-        this.sessions = sessions;
         this.passwordEncoder = passwordEncoder;
-        this.dummyHash = passwordEncoder.encode("cartati-dummy-password");
+        this.tokens = tokens;
+        this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
     public AuthResponse register(RegisterRequest req) {
@@ -60,77 +50,61 @@ public class CustomerAuthService {
             throw new EmailAlreadyUsedException();
         }
         log.info("Compte client créé customerId={}", customer.getId());
-        return openSession(customer);
+        return session(customer);
     }
 
     public AuthResponse login(LoginRequest req) {
+        Instant now = Instant.now();
         Optional<Customer> found = customers.findByEmail(normalize(req.email()));
-        String hash = found.map(Customer::getPasswordHash).orElse(dummyHash);
-        boolean matches = passwordEncoder.matches(req.password(), hash);
-        if (found.isEmpty() || !matches) {
-            log.info("Échec de connexion client");
+        if (found.isEmpty()) {
+            passwordEncoder.matches(req.password(), dummyHash);
+            log.info("Échec de connexion client : compte inconnu");
             throw new InvalidCredentialsException();
         }
-        log.info("Connexion client customerId={}", found.get().getId());
-        return openSession(found.get());
-    }
-
-    public void logout(String authorizationHeader) {
-        token(authorizationHeader).map(CustomerAuthService::sha256).ifPresent(sessions::deleteById);
-    }
-
-    /** Client connecté, ou UnauthenticatedException (401). */
-    public Customer authenticate(String authorizationHeader) {
-        return findAuthenticated(authorizationHeader).orElseThrow(UnauthenticatedException::new);
-    }
-
-    /**
-     * Pour les routes où la connexion est facultative (création d'un paiement) :
-     * pas d'en-tête → vide ; en-tête présent mais jeton invalide ou expiré → 401.
-     */
-    public Optional<Customer> authenticateIfPresent(String authorizationHeader) {
-        if (authorizationHeader == null || authorizationHeader.isBlank()) {
-            return Optional.empty();
+        Customer customer = found.get();
+        // Compte bloqué : le mot de passe n'est même pas vérifié (l'attaque ne progresse pas)
+        if (customer.isLocked(now)) {
+            log.info("Connexion refusée, compte bloqué customerId={}", customer.getId());
+            throw new AccountLockedException();
         }
-        return Optional.of(authenticate(authorizationHeader));
-    }
-
-    private Optional<Customer> findAuthenticated(String authorizationHeader) {
-        Instant now = Instant.now();
-        return token(authorizationHeader)
-                .map(CustomerAuthService::sha256)
-                .flatMap(sessions::findById)
-                .filter(s -> !s.isExpired(now))
-                .flatMap(s -> customers.findById(s.getCustomerId()));
-    }
-
-    private AuthResponse openSession(Customer customer) {
-        byte[] bytes = new byte[32];
-        random.nextBytes(bytes);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        sessions.save(new CustomerSession(sha256(token), customer.getId(), Instant.now().plus(SESSION_DURATION)));
-        return new AuthResponse(token, CustomerResponse.from(customer));
-    }
-
-    private static Optional<String> token(String authorizationHeader) {
-        if (authorizationHeader == null || !authorizationHeader.startsWith(BEARER)) {
-            return Optional.empty();
+        if (!passwordEncoder.matches(req.password(), customer.getPasswordHash())) {
+            customer.registerFailedLogin(now);
+            customers.save(customer);
+            log.info("Échec de connexion client customerId={} bloqué={}", customer.getId(), customer.isLocked(now));
+            throw new InvalidCredentialsException();
         }
-        String token = authorizationHeader.substring(BEARER.length()).trim();
-        return token.isEmpty() ? Optional.empty() : Optional.of(token);
+        if (customer.getFailedLoginAttempts() > 0 || customer.getLockedUntil() != null) {
+            customer.resetFailedLogins();
+            customers.save(customer);
+        }
+        log.info("Connexion client customerId={}", customer.getId());
+        return session(customer);
+    }
+
+    public void logout(Jwt jwt) {
+        tokens.revoke(jwt);
+        log.info("Déconnexion client customerId={}", jwt.getSubject());
+    }
+
+    /** Client du jeton ; 401 si le compte n'existe plus. */
+    public Customer current(Jwt jwt) {
+        return customers.findById(customerId(jwt)).orElseThrow(UnauthenticatedException::new);
+    }
+
+    public static UUID customerId(Jwt jwt) {
+        try {
+            return UUID.fromString(jwt.getSubject());
+        } catch (IllegalArgumentException | NullPointerException e) {
+            throw new UnauthenticatedException();
+        }
+    }
+
+    private AuthResponse session(Customer customer) {
+        ShopTokenService.IssuedToken token = tokens.issue(customer.getId());
+        return new AuthResponse(token.value(), token.expiresAt(), CustomerResponse.from(customer));
     }
 
     private static String normalize(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
     }
-
-    static String sha256(String value) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
 }

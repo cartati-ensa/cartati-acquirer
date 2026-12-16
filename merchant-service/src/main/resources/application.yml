@@ -2,6 +2,10 @@ server:
   port: 8082
 
 spring:
+  jackson:
+    deserialization:
+      # Piège « montant décimal » : 15.5 dans amountCents est refusé (400) au lieu d'être tronqué à 15
+      accept-float-as-int: false
   application:
     name: merchant-service
   datasource:
@@ -34,3 +38,9 @@ switch:
   # Timeout A→B : 8 s selon contrat CFL-21 (connexion + lecture)
   timeout-ms: ${SWITCH_TIMEOUT_MS:8000}
 
+
+# JWT des clients de la boutique : clé propre à merchant-service, différente du JWT_SECRET de la banque
+shop:
+  jwt:
+    secret: ${SHOP_JWT_SECRET}
+    validity-minutes: ${SHOP_JWT_VALIDITY_MINUTES:60}

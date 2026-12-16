@@ -1,7 +1,7 @@
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { AuthApi } from './auth-api';
 import { AuthError } from './auth.models';
-import { AuthService } from './auth.service';
+import { AuthService, isExpired } from './auth.service';
 import { MockAuthApi } from './mock-auth-api';
 
 describe('AuthService', () => {
@@ -40,5 +40,22 @@ describe('AuthService', () => {
     tick();
     expect(auth.isLoggedIn()).toBeFalse();
     expect(localStorage.getItem('cartati.shop.session')).toBeNull();
+  }));
+
+  it('oublie une session expirée au lieu d’envoyer un jeton refusé', fakeAsync(() => {
+    auth.login({ email: 'demo@cartati.ma', password: 'demo1234' }).subscribe();
+    tick();
+    expect(isExpired({ token: 't', expiresAt: new Date(Date.now() - 1000).toISOString(), customer: auth.customer()! })).toBeTrue();
+    expect(isExpired({ token: 't', expiresAt: 'pas une date', customer: auth.customer()! })).toBeTrue();
+    expect(auth.token()).not.toBeNull();
+  }));
+
+  it('bloque le compte après 5 mots de passe faux (mode démo, comme l’API)', fakeAsync(() => {
+    let last: unknown;
+    for (let i = 0; i < 6; i++) {
+      auth.login({ email: 'demo@cartati.ma', password: 'faux' }).subscribe({ error: (e) => (last = e) });
+      tick();
+    }
+    expect(last instanceof AuthError && last.code).toBe('ACCOUNT_LOCKED');
   }));
 });

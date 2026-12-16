@@ -4,6 +4,7 @@ import com.cartati.merchant.client.SwitchClient;
 import com.cartati.merchant.client.dto.SwitchRequest;
 import com.cartati.merchant.client.dto.SwitchResponse;
 import com.cartati.merchant.masking.PanMasker;
+import com.cartati.merchant.money.Money;
 import com.cartati.merchant.transaction.dto.CreateTransactionRequest;
 import com.cartati.merchant.transaction.dto.TransactionResponse;
 import java.time.Instant;
@@ -58,7 +59,7 @@ public class TransactionService {
         }
 
         Transaction t = new Transaction(req.merchantId(), req.orderReference(),
-                req.amountCents(), req.currency(), maskedPan, customerId);
+                Money.fromCents(req.amountCents()), req.currency(), maskedPan, customerId);
         try {
             repository.saveAndFlush(t);
         } catch (DataIntegrityViolationException concurrentInsert) {
@@ -169,6 +170,12 @@ public class TransactionService {
             declineCode = null;
         }
 
+        // Le switch renvoie le montant (contrat A→B) : s'il diffère, la réponse ne concerne pas ce paiement
+        if (resp.amount() > 0 && !Money.same(Money.fromCents(resp.amount()), t.getAmount())) {
+            log.warn("Réponse switch ignorée : montant différent de la transaction");
+            return;
+        }
+
         if (next != t.getStatus() && !t.getStatus().canTransitionTo(next)) {
             log.warn("Transition refusée {} -> {} : réponse switch ignorée", t.getStatus(), next);
             return;
@@ -180,7 +187,7 @@ public class TransactionService {
     }
 
     private static TransactionResponse replay(Transaction existing, CreateTransactionRequest req, String maskedPan) {
-        boolean sameContent = existing.getAmountCents() == req.amountCents()
+        boolean sameContent = Money.same(existing.getAmount(), Money.fromCents(req.amountCents()))
                 && existing.getCurrency().equals(req.currency())
                 && existing.getMaskedPan().equals(maskedPan);
         if (!sameContent) {

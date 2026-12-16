@@ -1,4 +1,8 @@
 spring:
+  jackson:
+    deserialization:
+      # Piège « montant décimal » : 15.5 dans amountCents est refusé (400) au lieu d'être tronqué à 15
+      accept-float-as-int: false
   datasource:
     url: jdbc:h2:mem:merchant;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
     username: sa
@@ -14,3 +18,9 @@ eureka:
 switch:
   url: http://localhost:8083
   timeout-ms: 5000
+
+shop:
+  jwt:
+    # Valeur de test uniquement (32 octets minimum)
+    secret: test-secret-de-la-boutique-cartati-32-octets-minimum
+    validity-minutes: 60

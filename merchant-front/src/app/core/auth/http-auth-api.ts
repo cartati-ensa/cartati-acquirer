@@ -52,12 +52,15 @@ function toOrder(dto: OrderDto): Order {
 }
 
 function toAuthError(err: unknown): Observable<never> {
-  const code = err instanceof HttpErrorResponse ? (err.error?.code as string | undefined) : undefined;
+  const http = err instanceof HttpErrorResponse ? err : null;
+  const code = (http?.error?.code as string | undefined) ?? (http?.status === 401 ? 'UNAUTHENTICATED' : undefined);
   switch (code) {
     case 'EMAIL_ALREADY_USED':
       return throwError(() => new AuthError(code, 'Un compte existe déjà avec cette adresse e-mail. Connectez-vous.'));
     case 'INVALID_CREDENTIALS':
       return throwError(() => new AuthError(code, 'E-mail ou mot de passe incorrect.'));
+    case 'ACCOUNT_LOCKED':
+      return throwError(() => new AuthError(code, 'Trop de tentatives : votre compte est bloqué 15 minutes. Réessayez plus tard.'));
     case 'UNAUTHENTICATED':
       return throwError(() => new AuthError(code, 'Votre session a expiré. Connectez-vous à nouveau.'));
     default:

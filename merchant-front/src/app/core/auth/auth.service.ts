@@ -5,7 +5,10 @@ import { Customer, LoginRequest, RegisterRequest, Session } from './auth.models'
 
 const STORAGE_KEY = 'cartati.shop.session';
 
-/** Session du client de la boutique, conservée dans le navigateur (jamais la carte). */
+/**
+ * Session du client de la boutique : JWT d'une heure, conservé dans le navigateur avec sa date d'expiration
+ * (jamais la carte ni le mot de passe). La CSP de nginx limite le risque XSS sur ce stockage.
+ */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly api = inject(AuthApi);
@@ -15,8 +18,14 @@ export class AuthService {
   readonly isLoggedIn = computed(() => this.session() !== null);
   readonly firstName = computed(() => this.customer()?.fullName.split(' ')[0] ?? '');
 
+  /** Jeton encore valide, sinon null (la session expirée est oubliée). */
   token(): string | null {
-    return this.session()?.token ?? null;
+    const session = this.session();
+    if (session && isExpired(session)) {
+      this.store(null);
+      return null;
+    }
+    return session?.token ?? null;
   }
 
   register(request: RegisterRequest): Observable<Session> {
@@ -54,8 +63,17 @@ function readStoredSession(): Session | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     const parsed = raw ? (JSON.parse(raw) as Session) : null;
-    return parsed?.token && parsed.customer ? parsed : null;
+    if (!parsed?.token || !parsed.customer || isExpired(parsed)) {
+      localStorage.removeItem(STORAGE_KEY);
+      return null;
+    }
+    return parsed;
   } catch {
     return null;
   }
+}
+
+export function isExpired(session: Session, now = Date.now()): boolean {
+  const expiresAt = Date.parse(session.expiresAt);
+  return Number.isNaN(expiresAt) || expiresAt <= now;
 }

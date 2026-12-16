@@ -5,14 +5,16 @@ import { environment } from '../../../environments/environment';
 import { AuthService } from './auth.service';
 
 /**
- * Ajoute le jeton du client aux appels de la boutique (paiement et compte), jamais ailleurs.
+ * Ajoute le JWT du client aux appels de la boutique (paiement et compte), jamais ailleurs.
  * Un 401 sur ces routes efface la session locale.
  */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
   const token = auth.token();
-  const shopCall =
-    req.url.startsWith(`${environment.apiBaseUrl}/shop/`) || req.url.startsWith(`${environment.apiBaseUrl}/transactions`);
+  const base = environment.apiBaseUrl;
+  // Pas de jeton pour s'inscrire ou se connecter, ni vers un autre service
+  const authEntry = req.url === `${base}/shop/auth/login` || req.url === `${base}/shop/auth/register`;
+  const shopCall = !authEntry && (req.url.startsWith(`${base}/shop/`) || req.url.startsWith(`${base}/transactions`));
   if (!token || !shopCall) {
     return next(req);
   }

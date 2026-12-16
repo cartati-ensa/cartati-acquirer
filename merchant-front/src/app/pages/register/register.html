@@ -29,9 +29,9 @@
       <span>Mot de passe</span>
       <input type="password" formControlName="password" autocomplete="new-password" data-testid="register-password" />
       @if (form.controls.password.touched && form.controls.password.invalid) {
-        <small class="field-error">8 caractères minimum.</small>
+        <small class="field-error">8 caractères minimum, avec au moins une lettre et un chiffre.</small>
       } @else {
-        <small class="muted">8 caractères minimum.</small>
+        <small class="muted">8 caractères minimum, avec au moins une lettre et un chiffre.</small>
       }
     </label>
     <label class="field">

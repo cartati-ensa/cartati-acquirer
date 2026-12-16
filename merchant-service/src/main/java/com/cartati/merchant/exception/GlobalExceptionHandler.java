@@ -1,5 +1,6 @@
 package com.cartati.merchant.exception;
 
+import com.cartati.merchant.customer.AccountLockedException;
 import com.cartati.merchant.customer.EmailAlreadyUsedException;
 import com.cartati.merchant.customer.InvalidCredentialsException;
 import com.cartati.merchant.customer.UnauthenticatedException;
@@ -63,6 +64,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(InvalidCredentialsException.class)
     public ProblemDetail handleInvalidCredentials(InvalidCredentialsException ex) {
         return problem(HttpStatus.UNAUTHORIZED, "Identifiants invalides", "INVALID_CREDENTIALS", ex.getMessage());
+    }
+
+    @ExceptionHandler(AccountLockedException.class)
+    public ProblemDetail handleLocked(AccountLockedException ex) {
+        return problem(HttpStatus.LOCKED, "Compte bloqué", "ACCOUNT_LOCKED", ex.getMessage());
     }
 
     @ExceptionHandler(UnauthenticatedException.class)

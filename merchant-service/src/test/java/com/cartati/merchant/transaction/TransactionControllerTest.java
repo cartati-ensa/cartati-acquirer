@@ -17,11 +17,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(TransactionController.class)
+@org.springframework.context.annotation.Import(com.cartati.merchant.security.SecurityConfig.class)
 class TransactionControllerTest {
 
     @Autowired MockMvc mockMvc;
     @MockBean TransactionService service;
-    @MockBean com.cartati.merchant.customer.CustomerAuthService customerAuth;
+    @MockBean com.cartati.merchant.security.RevokedTokenRepository revokedTokens;
 
     private static final String URL = "/api/transactions";
 
@@ -195,29 +196,38 @@ class TransactionControllerTest {
     }
 
     @Test
-    void post_avec_jeton_client_rattache_le_paiement_au_compte() throws Exception {
-        com.cartati.merchant.customer.Customer c =
-            new com.cartati.merchant.customer.Customer("Sara", "sara@example.com", "hash");
-        when(customerAuth.authenticateIfPresent("Bearer tok")).thenReturn(java.util.Optional.of(c));
+    void post_avec_jwt_client_rattache_le_paiement_au_compte() throws Exception {
+        java.util.UUID customerId = java.util.UUID.randomUUID();
         TransactionResponse response = new TransactionResponse(
             "uuid-123", "M1", "CMD-001", 1500, "MAD", "411111******1111",
             TransactionStatus.AUTORISEE, null, Instant.parse("2026-12-15T10:00:00Z"), false, "AUTH-001");
-        when(service.create(any(), org.mockito.ArgumentMatchers.eq(c.getId()))).thenReturn(response);
+        when(service.create(any(), org.mockito.ArgumentMatchers.eq(customerId))).thenReturn(response);
 
-        mockMvc.perform(post(URL).header("Authorization", "Bearer tok").contentType(MediaType.APPLICATION_JSON)
+        mockMvc.perform(post(URL)
+                .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt()
+                    .jwt(j -> j.subject(customerId.toString())))
+                .contentType(MediaType.APPLICATION_JSON)
                 .content(json(1500, "MAD", "4111111111111111")))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.status").value("AUTORISEE"));
     }
 
     @Test
-    void post_avec_jeton_client_invalide_retourne_401() throws Exception {
-        when(customerAuth.authenticateIfPresent("Bearer faux"))
-            .thenThrow(new com.cartati.merchant.customer.UnauthenticatedException());
-
+    void post_avec_jeton_invalide_retourne_401() throws Exception {
         mockMvc.perform(post(URL).header("Authorization", "Bearer faux").contentType(MediaType.APPLICATION_JSON)
                 .content(json(1500, "MAD", "4111111111111111")))
             .andExpect(status().isUnauthorized());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void montant_decimal_en_centimes_retourne_400_sans_troncature() throws Exception {
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"merchantId":"M1","orderReference":"CMD-001","amountCents":1500.5,"currency":"MAD",
+                     "cardNumber":"4111111111111111","expiryMonth":12,"expiryYear":2030,"cvv":"123"}
+                    """))
+            .andExpect(status().isBadRequest());
         verifyNoInteractions(service);
     }
 }

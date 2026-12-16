@@ -65,7 +65,7 @@ class TransactionServiceTest {
 
     @Test
     void create_meme_demande_deux_fois_ne_cree_qu_une_transaction() {
-        Transaction existante = new Transaction("M1", "CMD-001", 1500, "MAD", MASKED);
+        Transaction existante = new Transaction("M1", "CMD-001", com.cartati.merchant.money.Money.fromCents(1500), "MAD", MASKED);
         when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001"))
             .thenReturn(Optional.of(existante));
 
@@ -77,7 +77,7 @@ class TransactionServiceTest {
 
     @Test
     void meme_commande_avec_un_montant_different_est_un_conflit() {
-        Transaction existante = new Transaction("M1", "CMD-001", 1500, "MAD", MASKED);
+        Transaction existante = new Transaction("M1", "CMD-001", com.cartati.merchant.money.Money.fromCents(1500), "MAD", MASKED);
         when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001"))
             .thenReturn(Optional.of(existante));
 
@@ -88,7 +88,7 @@ class TransactionServiceTest {
 
     @Test
     void meme_commande_avec_une_autre_carte_est_un_conflit() {
-        Transaction existante = new Transaction("M1", "CMD-001", 1500, "MAD", MASKED);
+        Transaction existante = new Transaction("M1", "CMD-001", com.cartati.merchant.money.Money.fromCents(1500), "MAD", MASKED);
         when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001"))
             .thenReturn(Optional.of(existante));
 
@@ -98,7 +98,7 @@ class TransactionServiceTest {
 
     @Test
     void deux_demandes_simultanees_renvoient_la_transaction_gagnante() {
-        Transaction gagnante = new Transaction("M1", "CMD-001", 1500, "MAD", MASKED);
+        Transaction gagnante = new Transaction("M1", "CMD-001", com.cartati.merchant.money.Money.fromCents(1500), "MAD", MASKED);
         when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001"))
             .thenReturn(Optional.empty())
             .thenReturn(Optional.of(gagnante));
@@ -122,8 +122,8 @@ class TransactionServiceTest {
 
     @Test
     void les_identifiants_generes_sont_uniques() {
-        Transaction a = new Transaction("M1", "A", 100, "MAD", MASKED);
-        Transaction b = new Transaction("M1", "B", 100, "MAD", MASKED);
+        Transaction a = new Transaction("M1", "A", com.cartati.merchant.money.Money.fromCents(100), "MAD", MASKED);
+        Transaction b = new Transaction("M1", "B", com.cartati.merchant.money.Money.fromCents(100), "MAD", MASKED);
 
         assertThat(a.getTransactionId()).isNotEqualTo(b.getTransactionId());
     }
@@ -236,7 +236,7 @@ class TransactionServiceTest {
 
     @Test
     void submitOtp_valide_autorise_la_transaction() {
-        Transaction t = new Transaction("M1", "CMD-001", 1500, "MAD", MASKED);
+        Transaction t = new Transaction("M1", "CMD-001", com.cartati.merchant.money.Money.fromCents(1500), "MAD", MASKED);
         t.applyDecision(TransactionStatus.EN_ATTENTE, null, true, null);
         when(repository.findById(t.getTransactionId())).thenReturn(Optional.of(t));
         when(switchClient.submitOtp(t.getTransactionId(), "482913")).thenReturn(autorisee(t.getTransactionId()));
@@ -249,7 +249,7 @@ class TransactionServiceTest {
 
     @Test
     void submitOtp_invalide_refuse_avec_OTP_INVALIDE() {
-        Transaction t = new Transaction("M1", "CMD-001", 1500, "MAD", MASKED);
+        Transaction t = new Transaction("M1", "CMD-001", com.cartati.merchant.money.Money.fromCents(1500), "MAD", MASKED);
         t.applyDecision(TransactionStatus.EN_ATTENTE, null, true, null);
         when(repository.findById(t.getTransactionId())).thenReturn(Optional.of(t));
         when(switchClient.submitOtp(t.getTransactionId(), "000000"))
@@ -263,7 +263,7 @@ class TransactionServiceTest {
 
     @Test
     void submitOtp_sans_otp_attendu_est_un_conflit() {
-        Transaction t = new Transaction("M1", "CMD-001", 1500, "MAD", MASKED);
+        Transaction t = new Transaction("M1", "CMD-001", com.cartati.merchant.money.Money.fromCents(1500), "MAD", MASKED);
         when(repository.findById(t.getTransactionId())).thenReturn(Optional.of(t));
 
         assertThatThrownBy(() -> service.submitOtp(t.getTransactionId(), "482913"))
@@ -296,10 +296,40 @@ class TransactionServiceTest {
     @Test
     void historique_du_client() {
         java.util.UUID customerId = java.util.UUID.randomUUID();
-        Transaction t = new Transaction("M1", "CMD-009", 2500, "MAD", MASKED, customerId);
+        Transaction t = new Transaction("M1", "CMD-009", com.cartati.merchant.money.Money.fromCents(2500), "MAD", MASKED, customerId);
         when(repository.findByCustomerIdOrderByCreatedAtDesc(customerId)).thenReturn(java.util.List.of(t));
 
         assertThat(service.findByCustomer(customerId))
             .extracting(TransactionResponse::orderReference).containsExactly("CMD-009");
+    }
+
+    @Test
+    void reponse_switch_avec_un_autre_montant_est_ignoree() {
+        when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001")).thenReturn(Optional.empty());
+        when(switchClient.authorize(any())).thenAnswer(inv -> new SwitchResponse(
+            inv.getArgument(0, com.cartati.merchant.client.dto.SwitchRequest.class).transactionId(),
+            "AUTORISEE", null, "AUTH-001", false, MASKED, 150000L, "MAD", Instant.now()));
+
+        TransactionResponse response = service.create(request());
+
+        assertThat(response.status()).isEqualTo(TransactionStatus.EN_ATTENTE);
+        assertThat(response.amountCents()).isEqualTo(1500L);
+    }
+
+    @Test
+    void montant_stocke_en_bigdecimal_et_envoye_en_centimes() {
+        when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001")).thenReturn(Optional.empty());
+        when(switchClient.authorize(any()))
+            .thenAnswer(inv -> autorisee(inv.getArgument(0, com.cartati.merchant.client.dto.SwitchRequest.class).transactionId()));
+
+        service.create(request());
+
+        org.mockito.ArgumentCaptor<Transaction> saved = org.mockito.ArgumentCaptor.forClass(Transaction.class);
+        org.mockito.Mockito.verify(repository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getAmount()).isEqualByComparingTo("15.00");
+        org.mockito.ArgumentCaptor<com.cartati.merchant.client.dto.SwitchRequest> sent =
+            org.mockito.ArgumentCaptor.forClass(com.cartati.merchant.client.dto.SwitchRequest.class);
+        org.mockito.Mockito.verify(switchClient).authorize(sent.capture());
+        assertThat(sent.getValue().amount()).isEqualTo(1500L);
     }
 }
