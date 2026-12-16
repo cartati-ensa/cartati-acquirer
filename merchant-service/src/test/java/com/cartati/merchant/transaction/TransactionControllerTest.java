@@ -12,6 +12,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import com.cartati.merchant.transaction.SwitchCallException;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -26,7 +27,8 @@ class TransactionControllerTest {
     private String json(long amount, String currency, String card) {
         return """
             {"merchantId":"M1","orderReference":"CMD-001",
-             "amountCents":%d,"currency":"%s","cardNumber":"%s"}
+             "amountCents":%d,"currency":"%s","cardNumber":"%s",
+             "expiryMonth":12,"expiryYear":2030,"cvv":"123"}
             """.formatted(amount, currency, card);
     }
 
@@ -34,7 +36,7 @@ class TransactionControllerTest {
     void post_valide_retourne_201() throws Exception {
         TransactionResponse response = new TransactionResponse(
             "uuid-123", "M1", "CMD-001", 1500, "MAD", "411111******1111",
-            TransactionStatus.EN_ATTENTE, null, Instant.parse("2026-12-15T10:00:00Z"));
+            TransactionStatus.EN_ATTENTE, null, Instant.parse("2026-12-15T10:00:00Z"), false, null);
         when(service.create(any())).thenReturn(response);
 
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
@@ -97,7 +99,7 @@ class TransactionControllerTest {
     void post_valide_switch_autorise_retourne_201_avec_statut_AUTORISEE() throws Exception {
         TransactionResponse response = new TransactionResponse(
             "uuid-123", "M1", "CMD-001", 1500, "MAD", "411111******1111",
-            TransactionStatus.AUTORISEE, null, Instant.parse("2026-12-15T10:00:00Z"));
+            TransactionStatus.AUTORISEE, null, Instant.parse("2026-12-15T10:00:00Z"), false, "AUTH-001");
         when(service.create(any())).thenReturn(response);
 
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
@@ -117,4 +119,77 @@ class TransactionControllerTest {
             .andExpect(jsonPath("$.code").value("SWITCH_UNAVAILABLE"));
     }
 
+    @Test
+    void cvv_absent_retourne_400() throws Exception {
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"merchantId":"M1","orderReference":"CMD-001","amountCents":1500,
+                     "currency":"MAD","cardNumber":"4111111111111111","expiryMonth":12,"expiryYear":2030}
+                    """))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void mois_d_expiration_invalide_retourne_400() throws Exception {
+        mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"merchantId":"M1","orderReference":"CMD-001","amountCents":1500,"currency":"MAD",
+                     "cardNumber":"4111111111111111","expiryMonth":13,"expiryYear":2030,"cvv":"123"}
+                    """))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void get_transaction_existante_retourne_200() throws Exception {
+        when(service.findById("uuid-123")).thenReturn(new TransactionResponse(
+            "uuid-123", "M1", "CMD-001", 1500, "MAD", "411111******1111",
+            TransactionStatus.EN_ATTENTE, null, Instant.parse("2026-12-15T10:00:00Z"), true, null));
+
+        mockMvc.perform(get(URL + "/uuid-123"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("EN_ATTENTE"))
+            .andExpect(jsonPath("$.otpRequired").value(true));
+    }
+
+    @Test
+    void get_transaction_inconnue_retourne_404() throws Exception {
+        when(service.findById("inconnu")).thenThrow(new TransactionNotFoundException("inconnu"));
+
+        mockMvc.perform(get(URL + "/inconnu"))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.code").value("TRANSACTION_NOT_FOUND"));
+    }
+
+    @Test
+    void otp_valide_retourne_200() throws Exception {
+        when(service.submitOtp("uuid-123", "482913")).thenReturn(new TransactionResponse(
+            "uuid-123", "M1", "CMD-001", 1500, "MAD", "411111******1111",
+            TransactionStatus.AUTORISEE, null, Instant.parse("2026-12-15T10:00:00Z"), false, "AUTH-001"));
+
+        mockMvc.perform(post(URL + "/uuid-123/otp").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"otp\":\"482913\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("AUTORISEE"));
+    }
+
+    @Test
+    void otp_mal_forme_retourne_400() throws Exception {
+        mockMvc.perform(post(URL + "/uuid-123/otp").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"otp\":\"12ab\"}"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void otp_non_attendu_retourne_409() throws Exception {
+        when(service.submitOtp("uuid-123", "482913"))
+            .thenThrow(new InvalidTransactionStateException("Aucun OTP attendu"));
+
+        mockMvc.perform(post(URL + "/uuid-123/otp").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"otp\":\"482913\"}"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("INVALID_STATE"));
+    }
 }

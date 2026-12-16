@@ -40,6 +40,14 @@ public class Transaction {
     @Column(name = "refusal_code")
     private String refusalCode;
 
+    /** true tant que l'émetteur attend l'OTP du porteur (statut EN_ATTENTE). */
+    @Column(name = "otp_required", nullable = false, columnDefinition = "boolean default false")
+    private boolean otpRequired;
+
+    /** Code d'autorisation renvoyé par l'émetteur quand la transaction est AUTORISEE. */
+    @Column(name = "authorization_code", length = 16)
+    private String authorizationCode;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;               // UTC
 
@@ -71,4 +79,19 @@ public class Transaction {
         this.updatedAt = Instant.now();
     }
 
+    /**
+     * Applique la décision reçue du switch. Une réponse EN_ATTENTE (OTP demandé) laisse le statut
+     * inchangé sans lever d'erreur ; toute autre transition passe par {@link #changeStatus}.
+     */
+    public void applyDecision(TransactionStatus next, String refusalCode,
+                              boolean otpRequired, String authorizationCode) {
+        if (next == status) {
+            this.refusalCode = refusalCode;
+            this.updatedAt = Instant.now();
+        } else {
+            changeStatus(next, refusalCode);
+        }
+        this.otpRequired = next == TransactionStatus.EN_ATTENTE && otpRequired;
+        this.authorizationCode = next == TransactionStatus.AUTORISEE ? authorizationCode : null;
+    }
 }

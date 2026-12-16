@@ -1,7 +1,7 @@
 /**
- * useMock = true : l'API de paiement est simulée dans le navigateur (cartes de test),
- * tant que CFL-35 (envoi au switch) n'est pas mergé.
- * useMock = false : appels réels via la Gateway (/api → http://localhost:8080 en dev, voir proxy.conf.json).
+ * Développement (ng serve) : useMock = true, l'API de paiement est simulée dans le navigateur (cartes de test).
+ * Le build de production (npm run build) utilise environment.prod.ts : appels réels (useMock = false).
+ * Pour tester l'API réelle en local : useMock = false, appels via la Gateway (/api → http://localhost:8080 en dev, voir proxy.conf.json).
  */
 export const environment = {
   useMock: true,

@@ -68,4 +68,22 @@ class SwitchClientTest {
         assertThatThrownBy(() -> switchClient.authorize(buildRequest("uuid-002")))
             .isInstanceOf(Exception.class);
     }
+
+    @Test
+    void submitOtp_envoie_l_otp_au_bon_chemin() {
+        server.expect(requestTo("http://localhost:8083/api/v1/authorizations/uuid-003/otp"))
+              .andExpect(method(HttpMethod.POST))
+              .andExpect(header("X-Transaction-Id", "uuid-003"))
+              .andExpect(jsonPath("$.otp").value("482913"))
+              .andRespond(withSuccess(
+                  "{\"transactionId\":\"uuid-003\",\"status\":\"AUTORISEE\",\"declineCode\":null," +
+                  "\"authorizationCode\":\"AUTH-003\",\"otpRequired\":false,\"maskedPan\":\"411111******1111\"," +
+                  "\"amount\":1500,\"currency\":\"MAD\",\"respondedAt\":\"2026-01-01T00:00:00Z\"}",
+                  MediaType.APPLICATION_JSON));
+
+        SwitchResponse resp = switchClient.submitOtp("uuid-003", "482913");
+
+        assertThat(resp.status()).isEqualTo("AUTORISEE");
+        server.verify();
+    }
 }

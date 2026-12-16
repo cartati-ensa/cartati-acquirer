@@ -1,7 +1,9 @@
 package com.cartati.merchant.exception;
 
 import com.cartati.merchant.transaction.IdempotencyConflictException;
+import com.cartati.merchant.transaction.InvalidTransactionStateException;
 import com.cartati.merchant.transaction.SwitchCallException;
+import com.cartati.merchant.transaction.TransactionNotFoundException;
 
 import java.time.Instant;
 import org.springframework.http.HttpStatus;
@@ -32,4 +34,21 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(TransactionNotFoundException.class)
+    public ProblemDetail handleNotFound(TransactionNotFoundException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("Transaction introuvable");
+        problem.setProperty("code", "TRANSACTION_NOT_FOUND");
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
+
+    @ExceptionHandler(InvalidTransactionStateException.class)
+    public ProblemDetail handleInvalidState(InvalidTransactionStateException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("État de transaction incompatible");
+        problem.setProperty("code", "INVALID_STATE");
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
 }
