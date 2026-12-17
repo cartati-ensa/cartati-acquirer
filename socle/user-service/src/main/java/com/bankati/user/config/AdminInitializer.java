@@ -41,6 +41,7 @@ public class AdminInitializer implements ApplicationRunner {
     @Transactional
     public void run(ApplicationArguments args) {
         if (userRepository.existsByRole(Role.ADMIN)) {
+            log.info("Un administrateur existe déjà. Initialisation ignorée.");
             return;
         }
         if (adminPhone.isBlank() || adminPassword.isBlank()) {
