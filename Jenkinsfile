@@ -76,9 +76,11 @@ pipeline {
         stage('Déploiement') {
             when { branch 'main' }
             steps {
-                // CFL-29 : décommenter quand /opt/cartati/deploy.sh de Tifawt est livré
-                echo "TODO CFL-29 : déployer le tag ${env.TAG}"
-                // sh 'for m in $APP_MODULES $SOCLE_MODULES merchant-front; do /opt/cartati/deploy.sh $m $TAG; done'
+                // CFL-29 : met à jour les conteneurs de la VM avec les images de ce build (voir deploy/README.md).
+                // Sans /opt/cartati/acquirer/.env sur la VM, le script ne déploie rien et le build reste vert.
+                withCredentials([usernamePassword(credentialsId: 'registry-credentials', usernameVariable: 'U', passwordVariable: 'P')]) {
+                    sh 'bash deploy/deploy.sh acquirer "$TAG"'
+                }
             }
         }
     }
