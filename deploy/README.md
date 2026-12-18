@@ -1,68 +1,243 @@
-# Déploiement sur la VM (CFL-29)
+# CFL-29 – Déploiement et CI/CD de CARTATI
 
-Une seule VM OCI (`cartati-vm`), Docker Compose, un projet par équipe, reliés par le réseau Docker `cartati-net` :
+## 1. Présentation
 
-| Projet (`docker compose -p`) | Dépôt | Conteneurs | Ports publiés (127.0.0.1 seulement) |
-|---|---|---|---|
-| `cartati-acquirer` | cartati-acquirer | acquirer-db, discovery-service, gateway-service, user-service, merchant-service, merchant-front | 8080 gateway, 8081 boutique |
-| `cartati-switch` | cartati-switch | switch-db, switch-service, token-service | aucun |
-| `cartati-issuer` | cartati-issuer | issuer-db, issuer-service | aucun |
+Cette documentation décrit l'infrastructure de déploiement et le processus CI/CD du projet CARTATI, composé de trois parties :
 
-Jenkins garde 8090. Seul le Nginx de la VM écoute sur Internet (80/443) : `/` → 8081, `/api/` → 8080, `/jenkins/` → 8090.
-Les bases ne sont sur aucun réseau partagé et n'ont aucun port publié.
+- **Acquirer** : services d'acquisition, gestion des utilisateurs, gestion des commerçants et interface frontend.
+- **Switch** : service de routage et de traitement des transactions.
+- **Issuer** : service d'émission et de validation des cartes.
 
-Chaque build de `main` (Jenkins) pousse les images puis appelle `bash deploy/deploy.sh <equipe> <tag>`.
-Tant que `/opt/cartati/<equipe>/.env` n'existe pas sur la VM, le script ne déploie rien et le build reste vert.
+L'objectif est d'automatiser la construction, la publication et le déploiement des microservices, tout en assurant leur disponibilité après chaque mise à jour.
 
-## Préparer la VM (une fois, en SSH)
+## 2. Architecture de déploiement
 
-1. **Docker Compose dans le conteneur Jenkins** (le script l'utilise) :
-   ```bash
-   docker exec -u root jenkins bash -c 'apt-get update && apt-get install -y docker-compose-plugin'
-   docker exec jenkins docker compose version
-   ```
-   (À ajouter aussi au Dockerfile de l'image Jenkins, sinon c'est perdu quand le conteneur est recréé.)
-2. **Vérifier que `/opt/cartati` a le même chemin sur l'hôte et dans Jenkins** (les fichiers montés, comme `init-db`, sont lus par le Docker de l'hôte) :
-   ```bash
-   docker inspect jenkins --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{"\n"}}{{end}}' | grep cartati
-   # attendu : /opt/cartati -> /opt/cartati
-   ```
-3. **Dossiers et secrets** (un `.env` par équipe, lisible seulement par Jenkins, uid 1000) :
-   ```bash
-   sudo mkdir -p /opt/cartati/{acquirer,switch,issuer}
-   # copier le contenu de deploy/.env.example de chaque dépôt dans /opt/cartati/<equipe>/.env et le remplir :
-   sudo nano /opt/cartati/acquirer/.env     # secrets : openssl rand -base64 48
-   sudo chown -R 1000:1000 /opt/cartati && sudo chmod 600 /opt/cartati/*/.env
-   ```
-   `JWT_SECRET` doit être **identique** dans acquirer et issuer (même JWT de la banque).
-4. **Nginx de la VM** : remplacer le site actuel par `deploy/nginx/cartati.conf`, puis
-   ```bash
-   sudo nginx -t && sudo systemctl reload nginx
-   ```
-5. **Premier déploiement** : relancer le dernier build de `main` dans Jenkins (Build Now) pour chaque dépôt,
-   ou à la main depuis un clone sur la VM :
-   ```bash
-   U=<compte> P=<token read:packages> bash deploy/deploy.sh acquirer b8-3dc3800
-   ```
-   Ordre conseillé la première fois : acquirer (Eureka), puis switch, puis issuer.
+L'infrastructure repose sur une machine virtuelle Oracle Cloud hébergeant les composants suivants :
 
-## Vérifier
+- Docker et Docker Compose pour la conteneurisation.
+- Jenkins pour l'orchestration des pipelines CI/CD.
+- GitHub pour l'hébergement du code source et la gestion des versions.
+- GitHub Container Registry (GHCR) pour le stockage des images Docker.
+- PostgreSQL 16 pour la persistance des données.
+- Nginx pour le reverse proxy et l'accès HTTPS.
+- DuckDNS pour la résolution du nom de domaine.
+
+### URL d'accès
+
+- Application CARTATI : https://cartati-ensa.duckdns.org/
+- Interface Jenkins : https://cartati-ensa.duckdns.org/jenkins/
+
+### Organisation des conteneurs
+
+| Composant | Port interne |
+|---|---:|
+| PostgreSQL | 5432 |
+| Eureka Discovery | 8761 |
+| API Gateway | 8080 |
+| User Service | 8081 |
+| Merchant Service | 8082 |
+| Switch Service | 8083 |
+| Issuer Service | 8085 |
+| Frontend | 8080 |
+| Jenkins | 8080 |
+
+Les ports des services applicatifs ne sont pas tous exposés directement sur Internet. L'accès externe passe par le reverse proxy Nginx.
+
+## 3. Organisation des dépôts
+
+Le projet est réparti sur trois dépôts GitHub :
+
+- `cartati-acquirer`
+- `cartati-switch`
+- `cartati-issuer`
+
+Chaque dépôt possède son propre Jenkinsfile et son pipeline Multibranch Pipeline.
+
+Les images Docker sont publiées dans GitHub Container Registry sous l'organisation `cartati-ensa`.
+
+## 4. Processus CI/CD
+
+### 4.1 Déclenchement automatique
+
+Les dépôts GitHub sont connectés à Jenkins à l'aide de Webhooks.
+
+Lorsqu'un événement Push est reçu, Jenkins déclenche automatiquement la construction de la branche concernée.
+
+Les étapes de publication des images et de déploiement sont réservées à la branche `main`.
+
+### 4.2 Étapes des pipelines
+
+Chaque pipeline suit les étapes adaptées à son dépôt :
+
+1. **Build** : compilation et vérification du code source.
+2. **Tests** : exécution des tests automatisés.
+3. **Docker Build** : construction des images Docker.
+4. **Push GHCR** : publication des images dans GitHub Container Registry.
+5. **Deploy** : déploiement des nouvelles versions sur la VM Oracle Cloud.
+
+Les étapes de publication et de déploiement sont conditionnées par la branche `main`.
+
+### 4.3 Versionnement des images
+
+Les images sont identifiées par un tag de build comprenant le numéro du build Jenkins et une partie du commit Git :
+
+`b<BUILD_NUMBER>-<COMMIT_SHA>`
+
+Un tag `latest` est également publié.
+
+Cette stratégie permet d'identifier précisément la version déployée et de revenir à une version précédente si nécessaire.
+
+## 5. Déploiement centralisé
+
+Le déploiement est géré par un script central :
+
+`/opt/cartati/deploy/deploy.sh`
+
+Il est appelé depuis les pipelines Jenkins avec les paramètres suivants :
 
 ```bash
-docker ps --format 'table {{.Names}}\t{{.Status}}'
-cat /opt/cartati/acquirer/DEPLOYED_TAG
-curl -s https://cartati-ensa.duckdns.org/api/transactions/00000000-0000-0000-0000-000000000000   # 404 TRANSACTION_NOT_FOUND = chaîne OK
-docker logs cartati-merchant --tail 50
+bash /opt/cartati/deploy/deploy.sh acquirer "$TAG"
+bash /opt/cartati/deploy/deploy.sh switch "$TAG"
+bash /opt/cartati/deploy/deploy.sh issuer "$TAG"
 ```
 
-## Revenir à une version précédente
+Le script réalise les opérations suivantes :
+
+1. Vérification des paramètres et des variables d'environnement.
+2. Authentification auprès de GHCR.
+3. Mise à jour du tag correspondant à l'équipe concernée dans le fichier `.env`.
+4. Récupération des images Docker nécessaires.
+5. Recréation uniquement des services concernés avec Docker Compose.
+6. Vérification de l'état de santé des services.
+7. Déconnexion du registre Docker.
+8. Restauration de l'ancienne version en cas d'échec du déploiement.
+
+Le déploiement est ciblé afin d'éviter de recréer inutilement les services des autres équipes.
+
+## 6. Configuration Docker Compose
+
+Le fichier central de configuration est :
+
+`/opt/cartati/docker-compose.yml`
+
+Il définit les services applicatifs, les dépendances, les réseaux, les volumes et les contrôles de santé.
+
+Les paramètres sensibles et les tags des images sont conservés dans :
+
+`/opt/cartati/.env`
+
+Les mots de passe et tokens ne doivent jamais être intégrés directement dans le dépôt Git.
+
+### Bases de données
+
+PostgreSQL 16 héberge des bases de données séparées pour les différents composants :
+
+- `bankati_users`
+- `cartati_merchant`
+- `cartati_switch`
+- `cartati_issuer`
+
+Chaque base dispose de son rôle applicatif dédié.
+
+## 7. Healthchecks et disponibilité
+
+Des healthchecks Docker sont configurés pour les huit services principaux :
+
+- PostgreSQL
+- Discovery Service
+- Gateway Service
+- User Service
+- Merchant Service
+- Merchant Frontend
+- Switch Service
+- Issuer Service
+
+Les contrôles vérifient notamment la disponibilité de PostgreSQL et les endpoints HTTP `/actuator/health` des microservices Spring Boot.
+
+Le script central attend que chaque service ciblé atteigne l'état `healthy` avant de considérer le déploiement comme terminé.
+
+Si le service ne devient pas sain dans le délai prévu, le déploiement est considéré comme échoué et le mécanisme de rollback est déclenché.
+
+## 8. Sécurité et accès
+
+Les mesures suivantes sont appliquées :
+
+- Authentification GHCR à partir des credentials Jenkins.
+- Utilisation de variables d'environnement pour les paramètres sensibles.
+- Séparation des bases de données et des rôles applicatifs.
+- Exposition limitée des ports des services.
+- Accès externe via HTTPS.
+- Protection de l'accès Jenkins.
+- Conservation des données PostgreSQL dans des volumes Docker persistants.
+
+## 9. Vérification du déploiement
+
+Après un déploiement, les commandes suivantes permettent de vérifier l'état de l'infrastructure.
+
+### Vérifier les conteneurs
 
 ```bash
-bash deploy/deploy.sh acquirer <ancien tag>     # les tags sont dans GHCR et dans l'historique Jenkins
+docker ps
 ```
 
-## Remettre la base à zéro (perd toutes les données)
+### Vérifier les healthchecks
 
 ```bash
-cd /opt/cartati/acquirer && docker compose --env-file .env down -v
+docker inspect --format='{{.Name}} : {{.State.Health.Status}}' \
+  $(docker ps -q)
 ```
+
+### Vérifier les services Docker Compose
+
+```bash
+docker compose \
+  --env-file /opt/cartati/.env \
+  -f /opt/cartati/docker-compose.yml ps
+```
+
+### Consulter les logs
+
+```bash
+docker logs cartati-gateway --tail 100
+docker logs cartati-switch --tail 100
+docker logs cartati-issuer --tail 100
+```
+
+### Vérifier l'application
+
+Ouvrir :
+
+https://cartati-ensa.duckdns.org/
+
+Effectuer une opération de test afin de vérifier le bon fonctionnement du parcours transactionnel.
+
+## 10. Résultats des tests
+
+Les vérifications réalisées sur l'environnement de production ont permis de confirmer :
+
+- La réussite des pipelines Jenkins Acquirer, Switch et Issuer.
+- La construction et la publication des images Docker dans GHCR.
+- Le déploiement des trois composants sur la VM Oracle Cloud.
+- L'état `healthy` des huit services principaux.
+- Le fonctionnement de l'application via HTTPS.
+- Le bon fonctionnement du parcours transactionnel.
+- La persistance des données PostgreSQL.
+- Le fonctionnement du mécanisme de déploiement ciblé.
+
+### Versions validées
+
+Les tags validés lors des derniers déploiements :
+
+| Composant | Tag |
+|---|---|
+| Acquirer | `b13-6d7e5d8` |
+| Switch | `b8-fea7a5a` |
+| Issuer | `b8-93a9152` |
+
+## 11. Conclusion
+
+La mise en place de cette infrastructure permet de disposer d'un environnement centralisé pour le déploiement des trois composants de CARTATI.
+
+L'intégration de Jenkins, GitHub Webhooks, GHCR et Docker Compose automatise le cycle de livraison des nouvelles versions.
+
+Les healthchecks et le mécanisme de rollback renforcent la fiabilité des déploiements, tandis que la séparation des bases de données et l'utilisation de volumes persistants contribuent à la sécurité et à la conservation des données.
