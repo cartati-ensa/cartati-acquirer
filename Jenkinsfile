@@ -79,7 +79,7 @@ pipeline {
                 // CFL-29 : met à jour les conteneurs de la VM avec les images de ce build (voir deploy/README.md).
                 // Sans /opt/cartati/acquirer/.env sur la VM, le script ne déploie rien et le build reste vert.
                 withCredentials([usernamePassword(credentialsId: 'registry-credentials', usernameVariable: 'U', passwordVariable: 'P')]) {
-                    sh 'bash deploy/deploy.sh acquirer "$TAG"'
+                    sh 'bash /opt/cartati/deploy/deploy.sh acquirer "$TAG"'
                 }
             }
         }
