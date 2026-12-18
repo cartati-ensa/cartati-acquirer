@@ -19,10 +19,10 @@ public class TransactionController {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(req));
     }
 
-    /** État courant : la boutique l'interroge quand la réponse est EN_ATTENTE. */
+    /** État courant : la boutique l'interroge quand la réponse est EN_ATTENTE (rafraîchi via A→B→C). */
     @GetMapping("/{transactionId}")
     public TransactionResponse get(@PathVariable String transactionId) {
-        return service.findById(transactionId);
+        return service.getState(transactionId);
     }
 
     /** OTP saisi par le porteur pour un paiement en ligne. */
