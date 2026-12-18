@@ -37,4 +37,8 @@ export interface PaymentResult {
   authorizationCode: string | null;
   maskedPan: string;
   amountCents: number;
+  /** CFL-48 : échéance de l'OTP (EN_ATTENTE) pour le compte à rebours ; absente hors attente. */
+  otpExpiresAt?: string | null;
+  /** CFL-48 : message lisible renvoyé par l'émetteur (ex. essais restants). Jamais l'OTP. */
+  message?: string | null;
 }

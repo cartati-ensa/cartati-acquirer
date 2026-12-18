@@ -12,6 +12,8 @@ public record SwitchResponse(
         String declineCode,
         String authorizationCode,
         boolean otpRequired,
+        Instant otpExpiresAt,
+        String message,
         String maskedPan,
         long amount,
         String currency,

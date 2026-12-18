@@ -4,6 +4,7 @@ import com.cartati.merchant.client.SwitchClient;
 import com.cartati.merchant.client.dto.SwitchResponse;
 import com.cartati.merchant.transaction.dto.CreateTransactionRequest;
 import com.cartati.merchant.transaction.dto.TransactionResponse;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -14,10 +15,13 @@ import org.springframework.web.client.ResourceAccessException;
 import com.cartati.merchant.client.dto.SwitchRequest;
 import org.mockito.ArgumentCaptor;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -29,6 +33,23 @@ class TransactionServiceTest {
     @Mock SwitchClient switchClient;
     @InjectMocks TransactionService service;
 
+    /**
+     * CFL-48 : l'application d'une décision relit la transaction via findById et persiste via saveAndFlush
+     * (possiblement 2 fois : insertion initiale puis application). On relie ces deux accès sur un petit
+     * magasin en mémoire (stubs lenient : inoffensifs pour les tests qui ne déclenchent pas l'application).
+     */
+    @BeforeEach
+    void linkRepositoryReads() {
+        Map<String, Transaction> store = new ConcurrentHashMap<>();
+        lenient().when(repository.saveAndFlush(any(Transaction.class))).thenAnswer(inv -> {
+            Transaction saved = inv.getArgument(0);
+            store.put(saved.getTransactionId(), saved);
+            return saved;
+        });
+        lenient().when(repository.findById(anyString()))
+                .thenAnswer(inv -> Optional.ofNullable(store.get(inv.getArgument(0, String.class))));
+    }
+
     private CreateTransactionRequest request() {
         return request(1500, "4111111111111111");
     }
@@ -39,12 +60,12 @@ class TransactionServiceTest {
 
     /** Construit un SwitchResponse AUTORISEE minimal. */
     private SwitchResponse autorisee(String txId) {
-        return new SwitchResponse(txId, "AUTORISEE", null, "AUTH-001", false, MASKED, 1500L, "MAD", Instant.now());
+        return new SwitchResponse(txId, "AUTORISEE", null, "AUTH-001", false, null, null, MASKED, 1500L, "MAD", Instant.now());
     }
 
     /** Construit un SwitchResponse REFUSEE avec declineCode. */
     private SwitchResponse refusee(String txId, String declineCode) {
-        return new SwitchResponse(txId, "REFUSEE", declineCode, null, false, MASKED, 1500L, "MAD", Instant.now());
+        return new SwitchResponse(txId, "REFUSEE", declineCode, null, false, null, null, MASKED, 1500L, "MAD", Instant.now());
     }
 
     @Test
@@ -60,7 +81,8 @@ class TransactionServiceTest {
         assertThat(response.amountCents()).isEqualTo(1500L);
         assertThat(response.maskedPan()).isEqualTo(MASKED);
         assertThat(response.maskedPan()).doesNotContain("4111111111111111");
-        verify(repository, times(1)).saveAndFlush(any(Transaction.class));
+        // CFL-48 : insertion initiale puis application de la décision (relecture) => 2 persistances
+        verify(repository, times(2)).saveAndFlush(any(Transaction.class));
     }
 
     @Test
@@ -180,7 +202,8 @@ class TransactionServiceTest {
 
     /** SwitchResponse EN_ATTENTE avec OTP demandé. */
     private SwitchResponse otpDemande(String txId) {
-        return new SwitchResponse(txId, "EN_ATTENTE", null, null, true, MASKED, 1500L, "MAD", Instant.now());
+        return new SwitchResponse(txId, "EN_ATTENTE", null, null, true, Instant.now().plusSeconds(300),
+                "OTP incorrect, 2 essai(s) restant(s)", MASKED, 1500L, "MAD", Instant.now());
     }
 
     @Test
@@ -284,7 +307,7 @@ class TransactionServiceTest {
         when(repository.findByMerchantIdAndOrderReference("M1", "CMD-001")).thenReturn(Optional.empty());
         when(switchClient.authorize(any())).thenAnswer(inv -> new SwitchResponse(
             inv.getArgument(0, com.cartati.merchant.client.dto.SwitchRequest.class).transactionId(),
-            "AUTORISEE", null, "AUTH-001", false, MASKED, 150000L, "MAD", Instant.now()));
+            "AUTORISEE", null, "AUTH-001", false, null, null, MASKED, 150000L, "MAD", Instant.now()));
 
         TransactionResponse response = service.create(request());
 
@@ -301,7 +324,7 @@ class TransactionServiceTest {
         service.create(request());
 
         org.mockito.ArgumentCaptor<Transaction> saved = org.mockito.ArgumentCaptor.forClass(Transaction.class);
-        org.mockito.Mockito.verify(repository).saveAndFlush(saved.capture());
+        org.mockito.Mockito.verify(repository, atLeastOnce()).saveAndFlush(saved.capture());
         assertThat(saved.getValue().getAmount()).isEqualByComparingTo("15.00");
         org.mockito.ArgumentCaptor<com.cartati.merchant.client.dto.SwitchRequest> sent =
             org.mockito.ArgumentCaptor.forClass(com.cartati.merchant.client.dto.SwitchRequest.class);

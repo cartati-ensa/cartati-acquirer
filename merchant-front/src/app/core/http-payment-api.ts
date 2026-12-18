@@ -15,6 +15,8 @@ interface TransactionResponseDto {
   authorizationCode?: string | null;
   maskedPan: string;
   amountCents: number;
+  otpExpiresAt?: string | null;
+  message?: string | null;
 }
 
 @Injectable()
@@ -50,5 +52,7 @@ function toResult(dto: TransactionResponseDto): PaymentResult {
     authorizationCode: dto.authorizationCode ?? null,
     maskedPan: dto.maskedPan,
     amountCents: dto.amountCents,
+    otpExpiresAt: dto.otpExpiresAt ?? null,
+    message: dto.message ?? null,
   };
 }

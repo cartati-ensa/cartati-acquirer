@@ -25,6 +25,11 @@ spring:
           uri: lb://merchant-service
           predicates:
             - Path=/api/transactions,/api/transactions/**
+        # CFL-48 : consultation de l'OTP par le porteur authentifié (JWT requis, propriété vérifiée côté émetteur).
+        - id: issuer-service-cardholder-otp
+          uri: lb://issuer-service
+          predicates:
+            - Path=/api/v1/cardholder/**
 
 eureka:
   client:

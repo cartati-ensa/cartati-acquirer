@@ -36,7 +36,7 @@ class TransactionControllerTest {
     void post_valide_retourne_201() throws Exception {
         TransactionResponse response = new TransactionResponse(
             "uuid-123", "M1", "CMD-001", 1500, "MAD", "411111******1111",
-            TransactionStatus.EN_ATTENTE, null, Instant.parse("2026-12-15T10:00:00Z"), false, null);
+            TransactionStatus.EN_ATTENTE, null, Instant.parse("2026-12-15T10:00:00Z"), false, null, null, null);
         when(service.create(any())).thenReturn(response);
 
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
@@ -99,7 +99,7 @@ class TransactionControllerTest {
     void post_valide_switch_autorise_retourne_201_avec_statut_AUTORISEE() throws Exception {
         TransactionResponse response = new TransactionResponse(
             "uuid-123", "M1", "CMD-001", 1500, "MAD", "411111******1111",
-            TransactionStatus.AUTORISEE, null, Instant.parse("2026-12-15T10:00:00Z"), false, "AUTH-001");
+            TransactionStatus.AUTORISEE, null, Instant.parse("2026-12-15T10:00:00Z"), false, "AUTH-001", null, null);
         when(service.create(any())).thenReturn(response);
 
         mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
@@ -143,9 +143,10 @@ class TransactionControllerTest {
 
     @Test
     void get_transaction_existante_retourne_200() throws Exception {
-        when(service.findById("uuid-123")).thenReturn(new TransactionResponse(
+        when(service.getState("uuid-123")).thenReturn(new TransactionResponse(
             "uuid-123", "M1", "CMD-001", 1500, "MAD", "411111******1111",
-            TransactionStatus.EN_ATTENTE, null, Instant.parse("2026-12-15T10:00:00Z"), true, null));
+            TransactionStatus.EN_ATTENTE, null, Instant.parse("2026-12-15T10:00:00Z"), true, null,
+            Instant.parse("2026-12-15T10:05:00Z"), null));
 
         mockMvc.perform(get(URL + "/uuid-123"))
             .andExpect(status().isOk())
@@ -155,7 +156,7 @@ class TransactionControllerTest {
 
     @Test
     void get_transaction_inconnue_retourne_404() throws Exception {
-        when(service.findById("inconnu")).thenThrow(new TransactionNotFoundException("inconnu"));
+        when(service.getState("inconnu")).thenThrow(new TransactionNotFoundException("inconnu"));
 
         mockMvc.perform(get(URL + "/inconnu"))
             .andExpect(status().isNotFound())
@@ -166,7 +167,7 @@ class TransactionControllerTest {
     void otp_valide_retourne_200() throws Exception {
         when(service.submitOtp("uuid-123", "482913")).thenReturn(new TransactionResponse(
             "uuid-123", "M1", "CMD-001", 1500, "MAD", "411111******1111",
-            TransactionStatus.AUTORISEE, null, Instant.parse("2026-12-15T10:00:00Z"), false, "AUTH-001"));
+            TransactionStatus.AUTORISEE, null, Instant.parse("2026-12-15T10:00:00Z"), false, "AUTH-001", null, null));
 
         mockMvc.perform(post(URL + "/uuid-123/otp").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"otp\":\"482913\"}"))

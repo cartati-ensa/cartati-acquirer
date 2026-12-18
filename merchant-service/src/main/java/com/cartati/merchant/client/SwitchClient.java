@@ -65,4 +65,16 @@ public class SwitchClient {
                 .retrieve()
                 .body(SwitchResponse.class);
     }
+
+    /**
+     * Lecture d'état (contrat A→B : GET /api/v1/authorizations/{id}). Permet de refléter une décision
+     * prise côté émetteur sans action du porteur (ex. expiration d'un OTP jamais soumis).
+     */
+    public SwitchResponse getState(String transactionId) {
+        return restClient.get()
+                .uri("/api/v1/authorizations/{transactionId}", transactionId)
+                .header("X-Transaction-Id", transactionId)
+                .retrieve()
+                .body(SwitchResponse.class);
+    }
 }

@@ -51,6 +51,14 @@ public class Transaction {
     @Column(name = "authorization_code", length = 16)
     private String authorizationCode;
 
+    /** CFL-48 : échéance de l'OTP (EN_ATTENTE), pour l'affichage du compte à rebours côté boutique. */
+    @Column(name = "otp_expires_at")
+    private Instant otpExpiresAt;
+
+    /** CFL-48 : message lisible renvoyé par l'émetteur (ex. essais OTP restants). Jamais l'OTP. */
+    @Column(name = "message", length = 255)
+    private String message;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;               // UTC
 
@@ -96,6 +104,13 @@ public class Transaction {
      */
     public void applyDecision(TransactionStatus next, String refusalCode,
                               boolean otpRequired, String authorizationCode) {
+        applyDecision(next, refusalCode, otpRequired, authorizationCode, null, null);
+    }
+
+    /** CFL-48 : variante propageant l'échéance OTP et le message lisible renvoyés par l'émetteur. */
+    public void applyDecision(TransactionStatus next, String refusalCode,
+                              boolean otpRequired, String authorizationCode,
+                              Instant otpExpiresAt, String message) {
         if (next == status) {
             this.refusalCode = refusalCode;
             this.updatedAt = Instant.now();
@@ -103,6 +118,8 @@ public class Transaction {
             changeStatus(next, refusalCode);
         }
         this.otpRequired = next == TransactionStatus.EN_ATTENTE && otpRequired;
+        this.otpExpiresAt = this.otpRequired ? otpExpiresAt : null;
         this.authorizationCode = next == TransactionStatus.AUTORISEE ? authorizationCode : null;
+        this.message = message;
     }
 }
