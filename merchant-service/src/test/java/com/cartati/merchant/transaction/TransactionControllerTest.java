@@ -1,13 +1,23 @@
 package com.cartati.merchant.transaction;
 
 import com.cartati.merchant.transaction.dto.TransactionResponse;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.IThrowableProxy;
+import ch.qos.logback.core.read.ListAppender;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import java.time.Instant;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import com.cartati.merchant.transaction.SwitchCallException;
@@ -23,6 +33,49 @@ class TransactionControllerTest {
     @MockBean TransactionService service;
 
     private static final String URL = "/api/transactions";
+
+    /**
+     * Capture les events de log BRUTS (avant le masquage de l'appender CONSOLE) sur le logger
+     * racine, au niveau INFO retenu en production (logback-spring.xml). C'est à ce niveau que
+     * le WARN de DefaultHandlerExceptionResolver recopiait la valeur rejetée : on vérifie qu'elle
+     * n'y figure plus, sans masquer le problème en abaissant la verbosité du framework.
+     */
+    private ListAppender<ILoggingEvent> logs;
+    private Logger rootLogger;
+    private Level previousLevel;
+
+    @BeforeEach
+    void attachLogCapture() {
+        rootLogger = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+        previousLevel = rootLogger.getLevel();
+        rootLogger.setLevel(Level.INFO);
+        logs = new ListAppender<>();
+        logs.start();
+        rootLogger.addAppender(logs);
+    }
+
+    @AfterEach
+    void detachLogCapture() {
+        rootLogger.detachAppender(logs);
+        logs.stop();
+        rootLogger.setLevel(previousLevel);
+    }
+
+    /** true si {@code needle} apparaît dans un message formaté ou une exception consignée. */
+    private boolean logsContain(String needle) {
+        return logs.list.stream().anyMatch(e ->
+            (e.getFormattedMessage() != null && e.getFormattedMessage().contains(needle))
+            || throwableProxyContains(e.getThrowableProxy(), needle));
+    }
+
+    private boolean throwableProxyContains(IThrowableProxy proxy, String needle) {
+        for (IThrowableProxy p = proxy; p != null; p = p.getCause()) {
+            if (p.getMessage() != null && p.getMessage().contains(needle)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     private String json(long amount, String currency, String card) {
         return """
@@ -203,5 +256,61 @@ class TransactionControllerTest {
                     """))
             .andExpect(status().isBadRequest());
         verifyNoInteractions(service);
+    }
+
+    // --- Confidentialité des erreurs de validation : la valeur rejetée ne doit JAMAIS fuiter ---
+    // Sentinelles fictives, volontairement distinctives et invalides.
+
+    @Test
+    void otp_mal_forme_ne_fuite_ni_dans_les_logs_ni_dans_la_reponse() throws Exception {
+        String otpSentinel = "OTPLEAK9z";   // échoue \\d{6}
+
+        MvcResult result = mockMvc.perform(post(URL + "/uuid-123/otp")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"otp\":\"" + otpSentinel + "\"}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+            .andReturn();
+
+        verifyNoInteractions(service);
+        assertThat(result.getResponse().getContentAsString()).doesNotContain(otpSentinel);
+        assertThat(logsContain(otpSentinel)).as("OTP rejeté présent dans les logs").isFalse();
+    }
+
+    @Test
+    void pan_et_cvv_mal_formes_ne_fuitent_ni_dans_les_logs_ni_dans_la_reponse() throws Exception {
+        String panSentinel = "4111CARDLEAK1111";  // échoue \\d{13,19}
+        String cvvSentinel = "CVVLEAK";            // échoue \\d{3,4}
+
+        MvcResult result = mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"merchantId":"M1","orderReference":"CMD-001","amountCents":1500,"currency":"MAD",
+                     "cardNumber":"%s","expiryMonth":12,"expiryYear":2030,"cvv":"%s"}
+                    """.formatted(panSentinel, cvvSentinel)))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+            .andReturn();
+
+        verifyNoInteractions(service);
+        String body = result.getResponse().getContentAsString();
+        assertThat(body).doesNotContain(panSentinel).doesNotContain(cvvSentinel);
+        assertThat(logsContain(panSentinel)).as("PAN rejeté présent dans les logs").isFalse();
+        assertThat(logsContain(cvvSentinel)).as("CVV rejeté présent dans les logs").isFalse();
+    }
+
+    @Test
+    void corps_json_illisible_ne_fuite_pas_la_valeur_saisie() throws Exception {
+        String otpSentinel = "OTPJSONLEAK9";  // chaîne JSON non terminée -> parse error
+
+        MvcResult result = mockMvc.perform(post(URL + "/uuid-123/otp")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"otp\":\"" + otpSentinel))   // JSON tronqué volontairement
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"))
+            .andReturn();
+
+        verifyNoInteractions(service);
+        assertThat(result.getResponse().getContentAsString()).doesNotContain(otpSentinel);
+        assertThat(logsContain(otpSentinel)).as("valeur du JSON illisible présente dans les logs").isFalse();
     }
 }
