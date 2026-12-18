@@ -1,0 +1,272 @@
+# Journal d'usage de l'IA — Projet CARTATI
+
+Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
+
+---
+
+## Consignes
+
+- Ajouter une entrée pour chaque utilisation **significative** : génération de code, conception d'architecture, rédaction de documentation, débogage assisté. Les reformulations rapides ou les recherches ponctuelles n'ont pas à être consignées.
+- Une entrée = une utilisation distincte. Ne pas regrouper plusieurs demandes sans lien.
+- Les champs **Éléments corrigés** et **Pourquoi ?** sont obligatoires dès qu'une correction a été apportée.
+- Ne jamais coller de mots de passe, tokens, clés API ou données personnelles dans ce fichier.
+- Ajouter chaque nouvelle entrée en bas de la section de son équipe, dans l'ordre chronologique.
+- Committer ce fichier sur la même branche que le code concerné, avec le message `CFL-xx doc: journal IA`.
+
+---
+
+## Modèle d'entrée
+
+```markdown
+---
+
+### Entrée N — <Titre court>
+
+| Auteur | Date | Ticket | Outil IA |
+|--------|------|--------|----------|
+| Prénom Nom | AAAA-MM-JJ | CFL-xx | Amazon Q / Copilot / ChatGPT / autre |
+
+**Demande adressée à l'IA**
+> Ce qui a été demandé (prompt exact ou résumé fidèle).
+
+**Proposition de l'IA**
+> Ce que l'IA a produit (résumé ; pas besoin de tout coller).
+
+**Éléments conservés**
+> Ce qui a été utilisé tel quel ou avec des ajustements mineurs.
+
+**Éléments corrigés ou rejetés**
+> Ce qui a été modifié, supprimé ou ignoré. Mettre « Aucun » si tout a été conservé.
+
+**Pourquoi ?**
+> Raison des corrections (erreur technique, non-conformité aux conventions, sécurité, etc.). Mettre « N/A » si aucune correction.
+
+**Résultat final**
+> Ce qui a été intégré au projet et comment.
+```
+
+---
+
+## Équipe Acquirer (CFL)
+
+### Entrée 1 — Jenkinsfile : push retry et label OCI sur les images Docker
+
+| Auteur | Date | Ticket | Outil IA |
+|--------|------|--------|----------|
+| Bahae Mekrane | 2026-12-16 | CFL-28 | Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+> Améliorer le stage « Images Docker » du Jenkinsfile : ajouter une logique de réessai en cas de timeout du registre GHCR, garantir le `docker logout` même en cas d'échec, et relier les images au dépôt GitHub via un label OCI pour que les droits soient hérités automatiquement.
+
+**Proposition de l'IA**
+> L'IA a produit une fonction shell `push_retry()` avec trois tentatives espacées de 15 secondes, un `trap` pour le logout, et l'ajout du label `org.opencontainers.image.source` dans chaque `docker build`. Les deux modifications ont été commitées séparément (`857d1ec` et `5bbc2a1`), avec `noreply@anthropic.com` comme auteur Git — ce qui confirme que le code a été généré et appliqué directement par l'IA.
+
+**Éléments conservés**
+> La fonction `push_retry()` avec trois essais et le délai de 15 s, le `trap 'docker logout ...' EXIT`, le label `org.opencontainers.image.source` dans chaque `docker build`.
+
+**Éléments corrigés ou rejetés**
+> À compléter par Bahae : préciser si des ajustements ont été apportés après application (noms de variables, ordre des commandes, etc.).
+
+**Pourquoi ?**
+> À compléter par Bahae.
+
+**Résultat final**
+> Code intégré dans `Jenkinsfile` (commits `857d1ec` et `5bbc2a1`), mergé dans `main` via PR #21.
+
+---
+
+### Entrée 2 — Masquage du PAN, CVV et OTP dans les logs (CFL-60)
+
+| Auteur | Date | Ticket | Outil IA |
+|--------|------|--------|----------|
+| Bahae Mekrane | 2026-12-13 | CFL-60 | À compléter |
+
+**Demande adressée à l'IA**
+> À compléter par Bahae : décrire ce qui a été demandé à l'IA pour la conception ou l'implémentation de `PanMasker`, `MaskingMessageConverter`, `MaskingThrowableConverter` et `logback-spring.xml`.
+
+**Proposition de l'IA**
+> À compléter par Bahae.
+
+**Éléments conservés**
+> À compléter par Bahae.
+
+**Éléments corrigés ou rejetés**
+> À compléter par Bahae. Note observable dans le dépôt : un commit ultérieur (`7b20d53`, 2026-12-15) corrige `converterClass` en `class` dans `logback-spring.xml` suite à un avertissement de dépréciation — à documenter si ce correctif fait suite à un retour de l'IA ou à une vérification manuelle.
+
+**Pourquoi ?**
+> À compléter par Bahae.
+
+**Résultat final**
+> `PanMasker`, `MaskingMessageConverter`, `MaskingThrowableConverter` et `logback-spring.xml` intégrés dans `merchant-service` (commit `fc49051`), mergé via PR #3.
+
+---
+
+### Entrée 3 — Boutique Angular et page de paiement (CFL-36)
+
+| Auteur | Date | Ticket | Outil IA |
+|--------|------|--------|----------|
+| Bahae Mekrane | 2026-12-15 | CFL-36 | À compléter |
+
+**Demande adressée à l'IA**
+> À compléter par Bahae : décrire ce qui a été demandé à l'IA pour la conception ou l'implémentation de la boutique Angular (`checkout.ts`, `mock-payment-api.ts`, `card.ts`, `money.ts`, `cart.service.ts`, etc.).
+
+**Proposition de l'IA**
+> À compléter par Bahae.
+
+**Éléments conservés**
+> À compléter par Bahae.
+
+**Éléments corrigés ou rejetés**
+> À compléter par Bahae. Note observable dans le dépôt : un commit ultérieur (`399453e`, 2026-12-16) retire les comptes clients de la boutique car hors cahier des charges — à documenter si cette fonctionnalité avait été suggérée par l'IA.
+
+**Pourquoi ?**
+> À compléter par Bahae.
+
+**Résultat final**
+> Boutique Angular intégrée dans `merchant-front/` (commits `4afadfa` à `399453e`), mergée via PR #13 et PR #20.
+
+---
+
+### Entrée 4 — Implémentation de l'appel au Switch (CFL-5/CFL-35)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Tifawt Ziam | 2026-12-16 | CFL-35 | Amazon Q |
+
+**Demande adressée à l'IA**
+
+> Implémenter la communication entre le service Acquirer et le Switch conformément au contrat d'intégration A→B (CFL-21). L'objectif était de créer un client HTTP permettant d'envoyer une demande d'autorisation, de soumettre un OTP et de gérer les erreurs de communication, notamment les timeouts et les indisponibilités du Switch.
+
+**Proposition de l'IA**
+
+> Amazon Q a proposé une implémentation basée sur `RestClient` de Spring, avec un timeout configurable, les méthodes d'autorisation et de soumission de l'OTP, ainsi que leur intégration dans `TransactionService`. La proposition incluait également la gestion des exceptions réseau, la vérification de cohérence des réponses et la conservation du statut `EN_ATTENTE` en cas d'absence de réponse du Switch.
+
+**Éléments conservés**
+
+> L'utilisation de `RestClient` pour les appels HTTP, la séparation de la communication avec le Switch dans `SwitchClient`, la configuration du timeout, les méthodes d'autorisation et de soumission de l'OTP, ainsi que le principe de validation des réponses avant leur application à la transaction.
+
+**Éléments corrigés ou rejetés**
+
+> L'en-tête `X-Transaction-Id`, obligatoire selon le contrat A→B, était absent de la première proposition pour l'appel de soumission de l'OTP. Il a été ajouté.
+>
+> La comparaison des montants avec `BigDecimal.equals()` a également été corrigée en utilisant `Money.same()` afin de comparer les valeurs monétaires indépendamment de leur échelle décimale.
+
+**Pourquoi ?**
+
+> Le contrat A→B impose la transmission de l'identifiant de transaction dans les appels concernés. Son absence pouvait entraîner un non-respect du contrat d'intégration.
+>
+> Par ailleurs, `BigDecimal.equals()` tient compte de l'échelle décimale : `15.0` et `15.00` ne sont donc pas considérés comme égaux. Une comparaison adaptée aux valeurs monétaires était nécessaire pour éviter le rejet injustifié de réponses valides.
+
+**Résultat final**
+
+> Le client `SwitchClient` et son intégration dans `TransactionService` ont été réalisés dans le service `merchant-service`. Les modifications sont associées au commit `1aee8c2` et à la PR #16.
+
+---
+### Entrée 5 — Transmission de la demande d'autorisation au Switch (CFL-5 / CFL-35)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Tifawt Ziam | 2026-12-16 | CFL-5 / CFL-35 | Amazon Q |
+
+**Demande adressée à l'IA**
+
+> Implémenter la transmission d'une demande d'autorisation depuis le service Acquirer vers le Switch, conformément au contrat d'intégration A→B.
+>
+> L'objectif était de mettre en place les appels HTTP nécessaires, de gérer les délais d'attente et les erreurs de communication, puis d'enregistrer la réponse du Switch en mettant à jour le statut de la transaction.
+>
+> Une attention particulière devait être portée au comportement en cas d'absence de réponse : une transaction ne doit jamais être considérée comme autorisée par défaut.
+
+**Proposition de l'IA**
+
+> Amazon Q a proposé un client HTTP `SwitchClient` basé sur `RestClient` de Spring pour communiquer avec le Switch. La solution comprenait l'envoi de la demande d'autorisation, la soumission de l'OTP, la configuration d'un timeout et la gestion des exceptions réseau.
+>
+> L'IA a également proposé l'intégration de cette communication dans `TransactionService`, avec vérification de la cohérence de la réponse avant la mise à jour de la transaction.
+
+**Éléments conservés**
+
+> La séparation de la communication HTTP dans `SwitchClient`, l'utilisation de `RestClient`, la configuration du timeout, la transmission de l'identifiant de transaction dans l'en-tête `X-Transaction-Id` et le traitement de la réponse dans `TransactionService`.
+>
+> Le principe de conserver le statut `EN_ATTENTE` lorsqu'aucune réponse exploitable n'est reçue a également été retenu.
+
+**Éléments corrigés ou rejetés**
+
+> L'en-tête `X-Transaction-Id`, absent de la première proposition pour l'appel de soumission de l'OTP, a été ajouté afin de respecter le contrat A→B.
+>
+> La comparaison des montants basée sur `BigDecimal.equals()` a été remplacée par `Money.same()` pour éviter les différences liées à l'échelle décimale.
+>
+> Les réponses incohérentes ou non reconnues ne sont pas appliquées à la transaction.
+
+**Pourquoi ?**
+
+> Le respect du contrat A→B est indispensable pour assurer l'interopérabilité entre Acquirer et Switch.
+>
+> La gestion explicite des timeouts et des erreurs réseau permet d'éviter qu'une absence de réponse soit interprétée comme une autorisation. La transaction doit rester `EN_ATTENTE` tant qu'aucune réponse valide ne permet de déterminer son statut.
+>
+> L'utilisation de `Money.same()` garantit une comparaison adaptée aux montants monétaires.
+
+**Résultat final**
+
+> Le client `SwitchClient` et son intégration dans `TransactionService` ont été réalisés dans le service `merchant-service`.
+>
+> L'implémentation permet de transmettre les demandes d'autorisation au Switch, de traiter les réponses reçues et de conserver le statut `EN_ATTENTE` en cas d'absence de réponse.
+>
+> Les modifications sont associées au commit `1aee8c2` et à la PR #16.
+
+---
+
+### Entrée 6 — Script de déploiement et Docker Compose de production (CFL-16/CFL-29)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Tifawt Ziam | 2026-12-17 | CFL-29 | Amazon Q |
+
+**Demande adressée à l'IA**
+
+> Mettre en place et fiabiliser le déploiement des services Acquirer sur la VM Oracle Cloud Infrastructure (OCI). Le travail portait sur la centralisation de la configuration Docker Compose, la création d'un script `deploy.sh` exécuté par Jenkins avec les paramètres de l'équipe et du tag d'image, ainsi que la gestion du réseau Docker partagé `cartati-net` entre les trois équipes.
+>
+> Il fallait également prévoir une vérification de la présence du fichier `.env` sur la VM afin d'éviter de bloquer le pipeline lorsque l'environnement de déploiement n'était pas encore configuré.
+
+**Proposition de l'IA**
+
+> Amazon Q a proposé un script `deploy.sh` chargé de vérifier l'environnement, de s'authentifier auprès de GHCR, de préparer les fichiers de déploiement, de vérifier ou créer le réseau Docker partagé, puis de récupérer les images et de démarrer les services avec Docker Compose.
+
+> La proposition comprenait également un fichier `docker-compose.yml` centralisant les services Acquirer, leurs variables d'environnement, leurs healthchecks et leurs dépendances.
+
+**Éléments conservés**
+
+> La séparation entre le script de déploiement et la configuration Docker Compose, la vérification préalable du fichier `.env`, la gestion de l'authentification GHCR avec nettoyage de session, la création conditionnelle du réseau `cartati-net`, ainsi que le mécanisme de récupération des images et de démarrage des conteneurs.
+
+> Le principe des healthchecks et des dépendances `depends_on` avec `condition: service_healthy` a également été retenu pour améliorer la fiabilité du démarrage des services.
+
+**Éléments corrigés ou rejetés**
+
+> Plusieurs ajustements ont été apportés pendant la mise au point du déploiement :
+>
+> - Remplacement de certaines opérations de copie par `install -m 644` pour maîtriser les permissions des fichiers déployés.
+> - Restriction de l'exposition des ports afin de limiter l'accès direct aux services depuis l'extérieur de la VM.
+> - Ajout de vérifications préalables de l'environnement Docker Compose pour détecter les problèmes de configuration plus tôt.
+> - Adaptation de la fonction d'attente des services afin de tenir compte de leur état de santé avant de considérer le démarrage comme terminé.
+
+**Pourquoi ?**
+
+> Ces ajustements visaient à améliorer la sécurité et la fiabilité du déploiement.
+>
+> La maîtrise des permissions évite des problèmes d'accès aux fichiers. La limitation des ports exposés réduit la surface d'exposition des services. Les vérifications préalables et les healthchecks permettent de détecter les problèmes d'environnement et de disponibilité avant de poursuivre le déploiement.
+
+**Résultat final**
+
+> Le script `deploy/deploy.sh` et la configuration `deploy/docker-compose.yml` ont été intégrés au dépôt. Les modifications sont associées notamment aux commits `4cc5c2b` et `b7d5646`, ainsi qu'aux PR #22 et #24.
+>
+> La documentation de l'infrastructure est disponible dans `deploy/README.md` (commit `00957b2`). Le déploiement a été réalisé sur la VM OCI.
+
+---
+
+## Équipe Switch
+
+> Aucune utilisation documentée pour l'instant. Ajouter les entrées ici en suivant le modèle ci-dessus.
+
+---
+
+## Équipe Issuer
+
+> Aucune utilisation documentée pour l'instant. Ajouter les entrées ici en suivant le modèle ci-dessus.
