@@ -17,6 +17,20 @@ pipeline {
         ORG           = 'cartati-ensa'
         APP_MODULES   = 'merchant-service'
         SOCLE_MODULES = 'discovery-service gateway-service user-service'
+        // CFL-25 — references d'amorçage des compagnons (SHA complets, passees explicitement au
+        // runner). Le depot courant (A) n'est PAS fige sur A_REF : il suit le checkout SCM teste.
+        CFL25_C_REF   = '7b1911b3829657e166ec56a2f6f8435693f50ecc'  // cartati-issuer
+        CFL25_B_REF   = 'fc99b82ac27ef54d4a52d1a01d43a67aa0631194'  // cartati-switch (lot 4A)
+        CFL25_A_REF   = 'a14d66036a8eb68367d4005c1e67c9da4b9c58dd'  // cartati-acquirer (lot 4B)
+        CFL25_C_URL   = 'https://github.com/cartati-ensa/cartati-issuer.git'
+        CFL25_B_URL   = 'https://github.com/cartati-ensa/cartati-switch.git'
+        CFL25_A_URL   = 'https://github.com/cartati-ensa/cartati-acquirer.git'
+        // Chemin EXACT de l'execution courante (pas de glob run-*), partage entre le runner,
+        // archiveArtifacts et junit.
+        CFL25_RUN_REL = "cfl25-ci-evidence/run-${BUILD_NUMBER}"
+        // Identifiant NEUF de l'execution : le runner le depose dans <evidence>/.run-owner ; le post
+        // ne publie que si CE build possede le dossier (jamais le contenu d'un ancien run).
+        CFL25_RUN_ID  = "${BUILD_TAG}"
     }
     stages {
         stage('Build + tests') {
@@ -28,16 +42,60 @@ pipeline {
                     steps { sh 'mvn -B -f socle/pom.xml clean verify' }
                 }
             }
-            post { always { junit allowEmptyResults: true, testResults: '**/target/surefire-reports/*.xml' } }
+            // Portee EXPLICITE aux modules reels : ne ramasse PAS les checkouts de contrat
+            // (cfl25-ci-work/…/src-*/*/target) que le glob **/target/... capturerait au build suivant.
+            post { always { junit allowEmptyResults: true, testResults: 'merchant-service/target/surefire-reports/TEST-*.xml, socle/discovery-service/target/surefire-reports/TEST-*.xml, socle/gateway-service/target/surefire-reports/TEST-*.xml, socle/user-service/target/surefire-reports/TEST-*.xml' } }
         }
         stage('merchant-front') {
             // npm ci + tests Karma (Chromium) dans un conteneur : rien à installer dans Jenkins
             steps { sh 'docker build --target test merchant-front' }
         }
-        // CFL-25 : décommenter quand le profil contract-tests existe côté acquirer
-        // stage('Tests de contrat') {
-        //     steps { sh 'mvn -B -Pcontract-tests verify' }
-        // }
+        // CFL-25 — Chaine de contrat C -> B -> A, APRES les tests ordinaires et HORS du bloc
+        // parallel (un seul executeur, pas de second processus Maven concurrent), AVANT les images.
+        // Tout tourne dans ce job via le runner ci/cfl25-contracts.sh : aucun build job: en attente,
+        // aucun Maven en arriere-plan, aucun -T. Le depot courant suit le checkout SCM ; les
+        // compagnons sont epingles sur CFL25_*_REF. Depot Maven vide propre au run.
+        stage('Contrats C->B->A') {
+            steps {
+                sh '''
+                  set -e
+                  export CFL25_ROLE=A
+                  export CFL25_CURRENT_SRC="$WORKSPACE"
+                  export CFL25_EVIDENCE_DIR="$WORKSPACE/${CFL25_RUN_REL}"
+                  export CFL25_WORK="$WORKSPACE/cfl25-ci-work/run-${BUILD_NUMBER}"
+                  export CFL25_RUN_ID="${CFL25_RUN_ID}"
+                  echo "HEAD teste = $(git rev-parse HEAD) ; CHANGE_ID=${CHANGE_ID:-} CHANGE_TARGET=${CHANGE_TARGET:-}"
+                  chmod +x ci/cfl25-contracts.sh
+                  ci/cfl25-contracts.sh
+                '''
+            }
+            post {
+                always {
+                    // try/finally : une erreur d'archivage n'empeche pas de tenter junit, et inversement ;
+                    // l'echec initial (runner) ou de collecte garde le build en FAILURE.
+                    // Chemin EXACT de CE run (CFL25_RUN_REL), jamais de fallback run-* sur d'anciens runs.
+                    script {
+                        def pErr = null
+                        // PROPRIETE de l'execution : ne publier QUE si <evidence>/.run-owner == ce build.
+                        // En cas de collision/ancien contenu, on ne republie rien comme preuve de ce run.
+                        def owner = "${CFL25_RUN_REL}/.run-owner"
+                        if (!fileExists(owner) || readFile(owner).trim() != env.BUILD_TAG) {
+                            pErr = new Exception("Dossier de preuve non possede par ce build (collision/ancien contenu) : ${CFL25_RUN_REL}")
+                        } else {
+                            try {
+                                archiveArtifacts artifacts: "${CFL25_RUN_REL}/**", allowEmptyArchive: false
+                            } catch (e) { pErr = e }
+                            try {
+                                // Uniquement les XML de CONTRAT de ce run (pas de doublon des tests ordinaires).
+                                junit allowEmptyResults: false,
+                                      testResults: "${CFL25_RUN_REL}/*/surefire/TEST-*ContractVerifierTest.xml, ${CFL25_RUN_REL}/*/surefire/TEST-*ConsumerContractTest.xml"
+                            } catch (e) { if (pErr == null) pErr = e }
+                        }
+                        if (pErr != null) { throw pErr }
+                    }
+                }
+            }
+        }
         stage('Images Docker') {
             when { branch 'main' }
             steps {
