@@ -73,6 +73,106 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
+
+            <!--
+              Garde-fou transverse (hors profil comme sous profil) : l'execution Surefire ordinaire
+              (default-test) n'execute JAMAIS les tests de contrat CONSOMMATEUR (*ConsumerContractTest).
+              Cela protege aussi contre d'eventuelles classes compilees residuelles dans target/ apres
+              un build avec profil suivi d'un build sans profil et sans clean.
+              Exclusion portee par l'EXECUTION default-test (et non au niveau plugin) pour ne pas
+              contaminer les includes de l'execution dediee du profil contract-tests.
+              A est ici uniquement CONSOMMATEUR de B : aucun test fournisseur (*ContractVerifierTest)
+              n'est genere dans ce module.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>default-test</id>
+                        <configuration>
+                            <excludes>
+                                <exclude>**/*ConsumerContractTest.java</exclude>
+                            </excludes>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
+
+    <!--
+      Tests de contrat CONSOMMATEUR A -> B (CFL-25, lot 4B), isoles sous ce profil : le vrai
+      SwitchClient de production joue contre les stubs WireMock reellement generes par le switch B
+      (com.cartati:switch-service:0.1.0-SNAPSHOT:stubs) rejoues via Spring Cloud Contract Stub Runner
+      (mode LOCAL, port dynamique), sans switch B reel, sans Eureka ni PostgreSQL.
+      A n'est PAS fournisseur ici : aucun plugin SCC generateur ni contrat/YAML fournisseur.
+      Hors profil : aucune dependance SCC ni source de test supplementaire -> build et packaging
+      inchanges. L'exclusion garantissant que ces tests ne tournent pas dans l'execution ordinaire
+      (default-test) est portee par le build de base ci-dessus.
+    -->
+    <profiles>
+        <profile>
+            <id>contract-tests</id>
+            <dependencies>
+                <!-- Tests consommateurs A -> B : stubs WireMock de B rejoues via Stub Runner.
+                     Version geree par le BOM spring-cloud-dependencies importe dans le POM parent. -->
+                <dependency>
+                    <groupId>org.springframework.cloud</groupId>
+                    <artifactId>spring-cloud-starter-contract-stub-runner</artifactId>
+                    <scope>test</scope>
+                </dependency>
+            </dependencies>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>build-helper-maven-plugin</artifactId>
+                        <version>3.6.0</version>
+                        <executions>
+                            <execution>
+                                <id>add-contract-test-sources</id>
+                                <phase>generate-test-sources</phase>
+                                <goals>
+                                    <goal>add-test-source</goal>
+                                </goals>
+                                <configuration>
+                                    <sources>
+                                        <source>${project.basedir}/../contract-tests/java</source>
+                                    </sources>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <executions>
+                            <!--
+                              Execution dediee aux tests de contrat CONSOMMATEUR (A -> B) : le vrai
+                              SwitchClient joue contre les stubs WireMock du switch B via Stub Runner.
+                              Leur exclusion de l'execution ordinaire (default-test) est portee par le
+                              build de base. Echoue si aucun test consommateur n'est execute
+                              (garde-fou absence de tests).
+                            -->
+                            <execution>
+                                <id>consumer-contract-tests</id>
+                                <phase>test</phase>
+                                <goals>
+                                    <goal>test</goal>
+                                </goals>
+                                <configuration>
+                                    <includes>
+                                        <include>**/*ConsumerContractTest.java</include>
+                                    </includes>
+                                    <failIfNoTests>true</failIfNoTests>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>
