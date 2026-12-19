@@ -9,6 +9,20 @@ export function formatCardNumber(value: string): string {
   return digitsOnly(value).slice(0, 19).replace(/(\d{4})(?=\d)/g, '$1 ');
 }
 
+/** Réseau d'après le BIN : Visa (4), Mastercard (51–55 et 2221–2720). */
+export function detectNetwork(value: string): 'VISA' | 'Mastercard' | '' {
+  const d = digitsOnly(value);
+  if (d.startsWith('4')) {
+    return 'VISA';
+  }
+  const two = Number(d.slice(0, 2));
+  const four = Number(d.slice(0, 4));
+  if ((two >= 51 && two <= 55) || (d.length >= 4 && four >= 2221 && four <= 2720)) {
+    return 'Mastercard';
+  }
+  return '';
+}
+
 /** Algorithme de Luhn (même règle que l'émetteur, CFL-46). */
 export function isLuhnValid(value: string): boolean {
   const digits = digitsOnly(value);
@@ -35,6 +49,24 @@ export function isLuhnValid(value: string): boolean {
 export function maskForDisplay(value: string): string {
   const digits = digitsOnly(value);
   return digits.length < 4 ? '****' : `**** **** **** ${digits.slice(-4)}`;
+}
+
+/**
+ * Saisie de la date d'expiration sans taper « / » (absent des claviers numériques mobiles) :
+ * "1" → "1", "4" → "04/", "12" → "12/", "1230" → "12/30". En suppression, pas de « / » ajouté.
+ */
+export function formatExpiry(value: string, deleting = false): string {
+  let digits = digitsOnly(value).slice(0, 4);
+  if (digits.length === 1 && digits > '1') {
+    digits = '0' + digits;
+  }
+  if (digits.length < 2) {
+    return digits;
+  }
+  if (digits.length === 2) {
+    return deleting ? digits : digits + '/';
+  }
+  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
 }
 
 /** "MM/AA" → { month, year } ; null si invalide ou expirée. */

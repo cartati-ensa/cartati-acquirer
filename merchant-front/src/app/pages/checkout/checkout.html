@@ -23,7 +23,7 @@
           <label class="field">
             <span>Numéro de carte</span>
             <input formControlName="cardNumber" inputmode="numeric" autocomplete="cc-number"
-                   placeholder="4000 0000 0000 0010" maxlength="23" (input)="onCardInput($event)" data-testid="pan" />
+                   placeholder="4000 0000 0000 0010" maxlength="23" enterkeyhint="next" (input)="onCardInput($event)" data-testid="pan" />
             @if (form.controls.cardNumber.touched && form.controls.cardNumber.invalid) {
               <small class="field-error">Numéro de carte invalide : vérifiez les 16 chiffres.</small>
             }
@@ -32,7 +32,7 @@
             <label class="field">
               <span>Expiration</span>
               <input formControlName="expiry" inputmode="numeric" autocomplete="cc-exp" placeholder="MM/AA"
-                     maxlength="5" data-testid="expiry" />
+                     maxlength="5" enterkeyhint="next" (input)="onExpiryInput($event)" data-testid="expiry" />
               @if (form.controls.expiry.touched && form.controls.expiry.invalid) {
                 <small class="field-error">Format MM/AA, carte non expirée.</small>
               }

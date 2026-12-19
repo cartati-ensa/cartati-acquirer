@@ -53,3 +53,13 @@ h1 { margin-bottom: 28px; }
   .checkout { grid-template-columns: 1fr; gap: 24px; }
   .summary { position: static; order: -1; }
 }
+
+/* Mobile : moins de marges, carte pleine largeur, bouton de paiement facile à atteindre */
+@media (max-width: 480px) {
+  h1 { margin-bottom: 18px; }
+  .card-form, .otp, .summary { padding: 16px; }
+  .card-preview { max-width: 100%; padding: 18px; }
+  .two { gap: 10px; }
+  .pay-btn { position: sticky; bottom: 12px; z-index: 1; box-shadow: 0 6px 18px rgba(30, 32, 80, 0.25); }
+  .otp-input { letter-spacing: 0.3em; }
+}

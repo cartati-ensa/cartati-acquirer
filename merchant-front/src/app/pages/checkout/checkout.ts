@@ -4,7 +4,7 @@ import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Va
 import { Router, RouterLink } from '@angular/router';
 import { Observable, Subscription, takeWhile, timer, switchMap, last, catchError, of } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { formatCardNumber, isLuhnValid, maskForDisplay, parseExpiry, digitsOnly } from '../../core/card';
+import { detectNetwork, formatCardNumber, formatExpiry, isLuhnValid, maskForDisplay, parseExpiry, digitsOnly } from '../../core/card';
 import { CartService } from '../../core/cart.service';
 import { declineMessage } from '../../core/decline-messages';
 import { TEST_CARDS } from '../../core/mock-payment-api';
@@ -68,10 +68,7 @@ export class Checkout {
     return digits.replace(/(.{4})/g, '$1 ').trim();
   });
   protected readonly previewExpiry = computed(() => this.expiryValue() || 'MM/AA');
-  protected readonly previewNetwork = computed(() => {
-    const first = digitsOnly(this.cardValue() ?? '').charAt(0);
-    return first === '4' ? 'VISA' : first === '5' ? 'Mastercard' : '';
-  });
+  protected readonly previewNetwork = computed(() => detectNetwork(this.cardValue() ?? ''));
 
   constructor() {
     this.destroyRef.onDestroy(() => this.polling?.unsubscribe());
@@ -82,6 +79,18 @@ export class Checkout {
     const formatted = formatCardNumber(input.value);
     input.value = formatted;
     this.form.controls.cardNumber.setValue(formatted, { emitEvent: false });
+    // Numéro complet et valide : passer directement à la date d'expiration
+    if (digitsOnly(formatted).length === 16 && isLuhnValid(formatted)) {
+      input.closest('form')?.querySelector<HTMLInputElement>('[data-testid="expiry"]')?.focus();
+    }
+  }
+
+  protected onExpiryInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const deleting = ((event as InputEvent).inputType ?? '').startsWith('delete');
+    const formatted = formatExpiry(input.value, deleting);
+    input.value = formatted;
+    this.form.controls.expiry.setValue(formatted);
   }
 
   protected useTestCard(pan: string): void {
