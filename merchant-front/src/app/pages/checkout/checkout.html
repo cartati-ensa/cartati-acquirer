@@ -5,7 +5,7 @@
   <section class="pay-panel" aria-label="Paiement par carte">
     @switch (step()) {
       @case ('form') {
-        <div class="card-preview" aria-hidden="true">
+        <div class="card-preview" [attr.data-network]="previewNetwork() || 'none'" aria-hidden="true">
           <div class="chip"></div>
           <span class="network">{{ previewNetwork() }}</span>
           <span class="card-number">{{ previewNumber() }}</span>
