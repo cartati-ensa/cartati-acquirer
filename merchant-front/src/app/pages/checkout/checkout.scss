@@ -6,13 +6,44 @@ h1 { margin-bottom: 28px; }
 .pay-panel { display: grid; gap: 20px; }
 
 /* Aperçu de la carte : seul élément décoratif de la page */
+@property --card-a { syntax: '<color>'; inherits: false; initial-value: #3b3fa8; }
+@property --card-b { syntax: '<color>'; inherits: false; initial-value: #1e2050; }
+
+/* Aperçu de la carte : couleurs et motif changent selon le réseau détecté */
 .card-preview {
+  --card-a: var(--majorelle); --card-b: var(--ink);
+  --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cg fill='%23ffffff' fill-opacity='0.06'%3E%3Crect x='16' y='16' width='24' height='24'/%3E%3Crect x='16' y='16' width='24' height='24' transform='rotate(45 28 28)'/%3E%3C/g%3E%3C/svg%3E");
   position: relative; aspect-ratio: 1.586; max-width: 380px; padding: 22px 24px;
   border-radius: 16px; color: #fff; overflow: hidden;
-  background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cg fill='%23ffffff' fill-opacity='0.06'%3E%3Crect x='16' y='16' width='24' height='24'/%3E%3Crect x='16' y='16' width='24' height='24' transform='rotate(45 28 28)'/%3E%3C/g%3E%3C/svg%3E"),
-    linear-gradient(135deg, var(--majorelle) 0%, var(--ink) 100%);
+  background: var(--pattern), linear-gradient(135deg, var(--card-a) 0%, var(--card-b) 100%);
   display: grid; grid-template-rows: auto 1fr auto;
+  transition: --card-a 0.6s ease, --card-b 0.6s ease, border-radius 0.6s ease, box-shadow 0.6s ease;
+  box-shadow: 0 10px 28px rgba(30, 32, 80, 0.25);
+}
+/* Halo qui glisse à chaque changement de réseau */
+.card-preview::after {
+  content: ''; position: absolute; inset: -40%; pointer-events: none;
+  background: radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.18), transparent 45%);
+  transition: transform 0.8s ease;
+}
+/* VISA : nuit de l'Atlas (bleu profond, liseré sable), arches */
+.card-preview[data-network='VISA'] {
+  --card-a: #1a3a8f; --card-b: #0b1640; border-radius: 18px;
+  --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cpath d='M8 48V24a16 16 0 0 1 32 0v24' fill='none' stroke='%23f3d9a4' stroke-opacity='0.12' stroke-width='2'/%3E%3C/svg%3E");
+  box-shadow: 0 12px 30px rgba(11, 22, 64, 0.4), inset 0 0 0 1px rgba(243, 217, 164, 0.35);
+}
+.card-preview[data-network='VISA']::after { transform: translateX(25%); }
+/* Mastercard : coucher de soleil sur Marrakech (terracotta → safran), cercles */
+.card-preview[data-network='Mastercard'] {
+  --card-a: #e0662f; --card-b: #5a1d2a; border-radius: 24px;
+  --pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60' viewBox='0 0 60 60'%3E%3Cg fill='none' stroke='%23ffd27a' stroke-opacity='0.13' stroke-width='2'%3E%3Ccircle cx='24' cy='30' r='14'/%3E%3Ccircle cx='36' cy='30' r='14'/%3E%3C/g%3E%3C/svg%3E");
+  box-shadow: 0 12px 30px rgba(90, 29, 42, 0.4);
+}
+.card-preview[data-network='Mastercard']::after { transform: translate(15%, 20%); }
+.network { transition: opacity 0.3s ease; }
+.card-preview[data-network='none'] .network { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .card-preview, .card-preview::after { transition: none; }
 }
 .chip { width: 42px; height: 32px; border-radius: 6px; background: linear-gradient(135deg, #f6d98a, var(--saffron)); }
 .network { position: absolute; top: 22px; right: 24px; font: 700 1.05rem var(--font-display); letter-spacing: 0.02em; }
