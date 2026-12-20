@@ -331,4 +331,54 @@ class TransactionServiceTest {
         org.mockito.Mockito.verify(switchClient).authorize(sent.capture());
         assertThat(sent.getValue().amount()).isEqualTo(1500L);
     }
+
+    // --- Lecture d'état : transaction inconnue de l'émetteur (404 relayé par le switch) ---
+
+    private Transaction enAttenteAvecOtp() {
+        Transaction t = new Transaction("M1", "CMD-404", com.cartati.merchant.money.Money.fromCents(1500), "MAD", MASKED);
+        t.applyDecision(TransactionStatus.EN_ATTENTE, null, true, null);
+        when(repository.findById(t.getTransactionId())).thenReturn(Optional.of(t));
+        when(switchClient.getState(t.getTransactionId())).thenThrow(
+                org.springframework.web.client.HttpClientErrorException.create(
+                        org.springframework.http.HttpStatus.NOT_FOUND, "Not Found",
+                        org.springframework.http.HttpHeaders.EMPTY, new byte[0], null));
+        return t;
+    }
+
+    @Test
+    void getState_inconnue_de_l_emetteur_juste_apres_creation_reste_EN_ATTENTE() {
+        Transaction t = enAttenteAvecOtp();
+        service.setClock(java.time.Clock.fixed(t.getCreatedAt().plusSeconds(5), java.time.ZoneOffset.UTC));
+
+        TransactionResponse response = service.getState(t.getTransactionId());
+
+        assertThat(response.status()).isEqualTo(TransactionStatus.EN_ATTENTE);
+    }
+
+    @Test
+    void getState_inconnue_de_l_emetteur_apres_le_delai_est_REFUSEE_BANQUE_INDISPONIBLE() {
+        Transaction t = enAttenteAvecOtp();
+        service.setClock(java.time.Clock.fixed(
+                t.getCreatedAt().plus(TransactionService.UNKNOWN_AT_ISSUER_GRACE).plusSeconds(1), java.time.ZoneOffset.UTC));
+
+        TransactionResponse response = service.getState(t.getTransactionId());
+
+        assertThat(response.status()).isEqualTo(TransactionStatus.REFUSEE);
+        assertThat(response.refusalCode()).isEqualTo("BANQUE_INDISPONIBLE");
+        assertThat(response.otpRequired()).isFalse();
+    }
+
+    @Test
+    void getState_switch_injoignable_reste_EN_ATTENTE_meme_apres_le_delai() {
+        Transaction t = new Transaction("M1", "CMD-503", com.cartati.merchant.money.Money.fromCents(1500), "MAD", MASKED);
+        t.applyDecision(TransactionStatus.EN_ATTENTE, null, true, null);
+        when(repository.findById(t.getTransactionId())).thenReturn(Optional.of(t));
+        when(switchClient.getState(t.getTransactionId())).thenThrow(
+                new org.springframework.web.client.ResourceAccessException("timeout"));
+        service.setClock(java.time.Clock.fixed(t.getCreatedAt().plusSeconds(3600), java.time.ZoneOffset.UTC));
+
+        TransactionResponse response = service.getState(t.getTransactionId());
+
+        assertThat(response.status()).isEqualTo(TransactionStatus.EN_ATTENTE);
+    }
 }
