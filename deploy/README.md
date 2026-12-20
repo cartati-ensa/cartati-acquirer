@@ -170,6 +170,17 @@ Les mesures suivantes sont appliquées :
 - Protection de l'accès Jenkins.
 - Conservation des données PostgreSQL dans des volumes Docker persistants.
 
+### Points d'exploitation à conserver
+
+- **Mémoire de Jenkins : 4 Go.** Les builds lancent plusieurs JVM en parallèle (Maven + contextes Spring de
+  test) ; avec 2 Go, le noyau tue les processus (`Memory cgroup out of memory` dans `dmesg`) et le build
+  s'arrête en `exit code -1`. Si le conteneur `jenkins` est recréé, reprendre la limite dans sa définition
+  (`--memory 4g --memory-swap 4g` ou `mem_limit: 4g`). Vérification :
+  `docker inspect jenkins --format '{{.HostConfig.Memory}}'` doit afficher `4294967296`.
+- **Pare-feu : `iptables -I INPUT 1 -i docker0 -j ACCEPT`** (sauvegardée avec `netfilter-persistent`).
+  Nécessaire à Testcontainers dans Jenkins (tests PostgreSQL de l'émetteur, CFL-25). Elle n'autorise que
+  le trafic des conteneurs du pont Docker par défaut vers l'hôte ; rien n'est exposé sur Internet.
+
 ## 9. Vérification du déploiement
 
 Après un déploiement, les commandes suivantes permettent de vérifier l'état de l'infrastructure.

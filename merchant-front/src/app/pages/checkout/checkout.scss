@@ -57,6 +57,8 @@ h1 { margin-bottom: 28px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .pay-btn { margin-top: 4px; min-height: 52px; font-size: 1.05rem; }
 .secure { font-size: 0.85rem; }
+.reference { font-size: 0.88rem; color: var(--ink-soft); overflow-wrap: anywhere; }
+.reference code { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 6px; background: var(--majorelle-tint); color: var(--ink); font-size: 0.9rem; user-select: all; }
 .otp-input { font: 600 1.5rem var(--font-display) !important; letter-spacing: 0.5em; text-align: center; }
 
 .test-cards { font-size: 0.92rem; background: var(--surface); border: 1px dashed var(--line); border-radius: var(--radius-sm); padding: 12px 16px; }

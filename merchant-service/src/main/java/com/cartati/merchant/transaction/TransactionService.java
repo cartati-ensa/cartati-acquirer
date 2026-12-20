@@ -7,6 +7,8 @@ import com.cartati.merchant.masking.PanMasker;
 import com.cartati.merchant.money.Money;
 import com.cartati.merchant.transaction.dto.CreateTransactionRequest;
 import com.cartati.merchant.transaction.dto.TransactionResponse;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
@@ -16,6 +18,7 @@ import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
 
 @Service
@@ -31,12 +34,26 @@ public class TransactionService {
             "SOLDE_INSUFFISANT", "CARTE_BLOQUEE", "CARTE_EXPIREE",
             "PLAFOND_DEPASSE", "OTP_INVALIDE", "SUSPICION_FRAUDE", "BANQUE_INDISPONIBLE");
 
+    /**
+     * Délai après lequel une transaction EN_ATTENTE que l'émetteur déclare inconnue (404 relayé par le
+     * switch) est refusée : l'autorisation n'a jamais été enregistrée côté C (ex. erreur émetteur
+     * pendant le traitement), elle ne pourra donc jamais aboutir. Le délai évite de conclure trop tôt
+     * pendant que la demande est encore en cours de traitement.
+     */
+    static final Duration UNKNOWN_AT_ISSUER_GRACE = Duration.ofSeconds(60);
+
     private final TransactionRepository repository;
     private final SwitchClient switchClient;
+    private Clock clock = Clock.systemUTC();
 
     public TransactionService(TransactionRepository repository, SwitchClient switchClient) {
         this.repository = repository;
         this.switchClient = switchClient;
+    }
+
+    /** Tests uniquement : horloge contrôlée. */
+    void setClock(Clock clock) {
+        this.clock = clock;
     }
 
     /**
@@ -99,6 +116,13 @@ public class TransactionService {
             try {
                 SwitchResponse resp = switchClient.getState(transactionId); // réseau hors transaction
                 return TransactionResponse.from(applyDecision(transactionId, resp));
+            } catch (HttpClientErrorException.NotFound unknown) {
+                if (t.getCreatedAt() != null && Duration.between(t.getCreatedAt(), clock.instant()).compareTo(UNKNOWN_AT_ISSUER_GRACE) >= 0) {
+                    log.warn("Transaction inconnue de l'émetteur après {} s : refusée (BANQUE_INDISPONIBLE)",
+                            UNKNOWN_AT_ISSUER_GRACE.toSeconds());
+                    return TransactionResponse.from(applyDecision(transactionId, unknownAtIssuer(transactionId)));
+                }
+                log.warn("Transaction pas encore connue de l'émetteur (lecture d'état 404) : état inchangé");
             } catch (RestClientException e) {
                 log.warn("Switch injoignable pour la lecture d'état : {}", e.getClass().getSimpleName());
             } finally {
@@ -106,6 +130,12 @@ public class TransactionService {
             }
         }
         return TransactionResponse.from(t);
+    }
+
+    /** Décision locale : l'émetteur n'a aucune trace de la transaction, elle est refusée sans débit. */
+    private SwitchResponse unknownAtIssuer(String transactionId) {
+        return new SwitchResponse(transactionId, TransactionStatus.REFUSEE.name(), "BANQUE_INDISPONIBLE", null,
+                false, null, "Transaction inconnue de la banque émettrice", null, 0L, null, clock.instant());
     }
 
     /**

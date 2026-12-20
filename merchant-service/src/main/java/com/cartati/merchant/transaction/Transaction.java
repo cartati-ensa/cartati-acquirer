@@ -122,4 +122,8 @@ public class Transaction {
         this.authorizationCode = next == TransactionStatus.AUTORISEE ? authorizationCode : null;
         this.message = message;
     }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
 }

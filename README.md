@@ -44,9 +44,14 @@ docker build -t merchant-front:local merchant-front
 ```
 
 ## Déploiement (CFL-29)
-À chaque build de `main`, Jenkins pousse les images puis lance `deploy/deploy.sh acquirer <tag>` sur la VM
-(Docker Compose, réseau partagé `cartati-net` avec le switch et l'émetteur). Boutique et API :
-https://cartati-ensa.duckdns.org/ et `/api/`. Préparation de la VM, vérification et retour arrière : [deploy/README.md](deploy/README.md).
+Déploiement **centralisé** sur la VM : un seul Docker Compose (`/opt/cartati/docker-compose.yml`) pour les
+trois équipes. À chaque build de `main`, Jenkins pousse les images sur GHCR puis lance
+`/opt/cartati/deploy/deploy.sh acquirer <tag>`. Boutique et API : https://cartati-ensa.duckdns.org/ et `/api/`.
+Détails, vérification et retour arrière : [deploy/README.md](deploy/README.md).
+
+## Démonstration (Sprint 1)
+Architecture A → B → C et parcours complet (paiement, OTP, refus), avec les tickets couverts :
+[docs/demo.md](docs/demo.md).
 
 ## Paiement en ligne via la gateway (CFL-36)
 L'acheteur paie sans compte, comme dans une vraie boutique : il est authentifié par sa banque (CVV, OTP).

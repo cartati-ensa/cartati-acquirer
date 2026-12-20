@@ -101,6 +101,16 @@ describe('Checkout — robustesse OTP (CFL-48)', () => {
     el.querySelector<HTMLButtonElement>('[data-testid="send-otp"]')!.click();
   }
 
+  it('étape OTP : affiche la référence du paiement pour l’application de la banque', fakeAsync(() => {
+    api.payResult = PENDING();
+    api.statusValue = PENDING();
+    pay();
+    tick();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="tx-ref"]')?.textContent?.trim()).toBe('tx-1');
+    discardPeriodicTasks();
+  }));
+
   it('essai incorrect : reste à la saisie, declineCode nul, message affiché', fakeAsync(() => {
     api.payResult = PENDING();
     api.statusValue = PENDING();

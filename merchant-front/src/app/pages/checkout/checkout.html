@@ -80,6 +80,10 @@
         <form [formGroup]="otpForm" (ngSubmit)="sendOtp()" class="otp" novalidate>
           <h2>Confirmez le paiement</h2>
           <p class="muted">Votre banque vous a envoyé un code à 6 chiffres. Saisissez-le pour valider {{ formatMad(result()?.amountCents ?? 0) }}.</p>
+          <p class="reference">
+            Référence du paiement (à saisir dans l’application de votre banque si elle vous la demande) :
+            <code data-testid="tx-ref">{{ result()?.transactionId }}</code>
+          </p>
           @if (otpError()) {
             <p class="notice notice-error" role="alert">{{ otpError() }}</p>
           }
