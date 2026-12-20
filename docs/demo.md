@@ -15,12 +15,12 @@ flowchart LR
     merchant -->|autorisation| switch[switch-service<br/>équipe B]
     switch --> token[token-service]
     switch -->|routage BIN| issuer[issuer-service<br/>équipe C]
-    porteur([Porteur]) -->|otp-demo, JWT CLIENT| gw
+    porteur([Porteur]) -->|/porteur/, JWT CLIENT| gw
     gw -->|/api/v1/cardholder| issuer
 ```
 
 Paiement en ligne : la boutique crée la transaction (A), le switch la route selon le BIN (B), l'émetteur
-réserve les fonds et demande un OTP (C). Le porteur lit l'OTP dans l'application de sa banque (`otp-demo`),
+réserve les fonds et demande un OTP (C). Le porteur lit l'OTP dans l'application de sa banque (`/porteur/`),
 le saisit dans la boutique, et l'émetteur autorise ou refuse. Tout le parcours partage le même `transactionId`.
 
 ## Préparation (la veille)
@@ -36,13 +36,10 @@ le saisit dans la boutique, et l'émetteur autorise ou refuse. Tout le parcours 
    ```bash
    cd cartati-issuer && bash deploy/seed-test-cards.sh
    ```
-   Noter les 3 cartes affichées (numéro, expiration, CVV) et le téléphone et mot de passe du porteur.
-4. **Application porteur** sur le PC de démonstration (CFL-48) :
-   ```bash
-   cd cartati-issuer/otp-demo
-   OTP_DEMO_GATEWAY=https://cartati-ensa.duckdns.org python3 serve.py 8091
-   ```
-   puis ouvrir `http://127.0.0.1:8091/` et se connecter avec le porteur de démo.
+   Les 3 cartes (numéro, expiration, CVV) sont affichées et gardées dans `~/cartati-demo-cards.txt`
+   sur la VM (chmod 600). Garder aussi le téléphone et le mot de passe du porteur.
+4. **Application porteur** (CFL-48) : ouvrir `https://cartati-ensa.duckdns.org/porteur/` sur un téléphone
+   et se connecter avec le porteur de démo. Ses paiements en attente et leurs codes s'y affichent seuls.
 
 ## Parcours
 
@@ -50,7 +47,7 @@ le saisit dans la boutique, et l'émetteur autorise ou refuse. Tout le parcours 
 |---|---|---|---|
 | 1 | Ouvrir la boutique (PC et téléphone en données mobiles) | Catalogue, panier, page de paiement | CFL-36 |
 | 2 | Payer avec la carte **Normal** | Étape « Confirmez le paiement » + référence du paiement | CFL-34, CFL-35, CFL-38, CFL-47, CFL-48 |
-| 3 | Dans otp-demo, saisir la référence | Le code à 6 chiffres s'affiche (porteur propriétaire uniquement) | CFL-48, CFL-32 |
+| 3 | Sur le téléphone (`/porteur/`) | Le paiement apparaît avec son code et un compte à rebours (porteur propriétaire uniquement) | CFL-48, CFL-32 |
 | 4 | Saisir un **mauvais** code | Message d'erreur et essais restants | CFL-48 |
 | 5 | Saisir le bon code | Paiement accepté, code d'autorisation | CFL-47, CFL-48 |
 | 6 | Payer avec la carte **Solde faible** (panier > 20 MAD) | Refus : solde insuffisant | CFL-47, CFL-23 |
@@ -69,5 +66,5 @@ le saisit dans la boutique, et l'émetteur autorise ou refuse. Tout le parcours 
 - **« Aucune réponse du serveur »** : regarder `docker logs --since 5m cartati-issuer` puis `cartati-switch`.
 - **Paiement « en attente » qui ne bouge plus** : si l'émetteur ne connaît pas la transaction, elle passe
   en refus « banque indisponible » au bout de 60 s (aucun débit).
-- **otp-demo répond 401/403** : le porteur doit être propriétaire du compte de la carte, et son mot de passe
-  provisoire doit avoir été changé (le script de données de démo le fait).
+- **Aucun paiement dans `/porteur/`** : le porteur doit être propriétaire du compte de la carte (cartes créées
+  par le script) et son mot de passe provisoire doit avoir été changé (le script le fait).
