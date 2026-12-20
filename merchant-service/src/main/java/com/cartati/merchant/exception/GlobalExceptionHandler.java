@@ -23,6 +23,24 @@ public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    @ExceptionHandler(com.cartati.merchant.space.MissingIdentityException.class)
+    public ProblemDetail handleMissingIdentity(com.cartati.merchant.space.MissingIdentityException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
+        problem.setTitle("Authentification requise");
+        problem.setProperty("code", "UNAUTHENTICATED");
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
+
+    @ExceptionHandler(com.cartati.merchant.space.MerchantAccessDeniedException.class)
+    public ProblemDetail handleMerchantAccessDenied(com.cartati.merchant.space.MerchantAccessDeniedException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        problem.setTitle("Accès refusé");
+        problem.setProperty("code", "FORBIDDEN");
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
+
     @ExceptionHandler(IdempotencyConflictException.class)
     public ProblemDetail handleIdempotencyConflict(IdempotencyConflictException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());

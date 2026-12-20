@@ -13,6 +13,7 @@
       <span class="demo" title="Paiements simulés dans le navigateur, aucune banque appelée">Mode démo</span>
     }
     <div class="nav-right">
+      <a routerLink="/commercant" class="nav-link" routerLinkActive="active">Espace commerçant</a>
       <a routerLink="/paiement" class="cart" [attr.aria-label]="'Panier, ' + cart.count() + ' article(s)'">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l-1.2 11.1a2 2 0 0 1-2 1.9H8.2a2 2 0 0 1-2-1.9L5 7Zm3 0a4 4 0 0 1 8 0" /></svg>
         <span class="cart-count">{{ cart.count() }}</span>

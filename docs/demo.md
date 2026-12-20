@@ -38,7 +38,9 @@ le saisit dans la boutique, et l'émetteur autorise ou refuse. Tout le parcours 
    ```
    Les 3 cartes (numéro, expiration, CVV) sont affichées et gardées dans `~/cartati-demo-cards.txt`
    sur la VM (chmod 600). Garder aussi le téléphone et le mot de passe du porteur.
-4. **Application porteur** (CFL-48) : ouvrir `https://cartati-ensa.duckdns.org/porteur/` sur un téléphone
+4. **Commerçant de démo** (CFL-57) : `bash deploy/seed-merchant.sh` sur la VM (utilisateur MERCHANT
+   rattaché au commerçant M-0001 de la boutique).
+5. **Application porteur** (CFL-48) : ouvrir `https://cartati-ensa.duckdns.org/porteur/` sur un téléphone
    et se connecter avec le porteur de démo. Ses paiements en attente et leurs codes s'y affichent seuls.
 
 ## Parcours
@@ -60,6 +62,10 @@ le saisit dans la boutique, et l'émetteur autorise ou refuse. Tout le parcours 
 | 13 | Montrer une PR : check Jenkins obligatoire + 1 approbation | Fusion impossible sans les deux | CFL-26, CFL-27 |
 | 14 | Montrer le build Jenkins : tests de contrat C→B→A | Étape contrats verte | CFL-25, CFL-21, CFL-22 |
 | 15 | Montrer les paquets GHCR (`b<build>-<sha7>` + `latest`) | Une image versionnée par service | CFL-28 |
+| 16 | Un agent essaie de créer un agent ou un commerçant | Refusé : seul l'administrateur crée agents et commerçants | CFL-18, CFL-57 |
+| 17 | `/commercant` : se connecter avec le commerçant de démo | Ses transactions, les plus récentes d'abord, cartes masquées | CFL-57 |
+| 18 | Filtrer par statut « Refusée », puis par dates ; changer de page | Seules les transactions correspondantes ; pagination | CFL-57 |
+| 19 | `/commercant` avec le porteur de démo (rôle CLIENT) | « Ce compte n'est pas un compte commerçant » | CFL-57 |
 
 ## Si quelque chose ne va pas
 

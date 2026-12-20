@@ -1,0 +1,94 @@
+<h1>Espace commerçant</h1>
+
+@if (!token()) {
+  <form [formGroup]="loginForm" (ngSubmit)="login()" class="panel login" novalidate>
+    <p class="muted">Connectez-vous avec votre compte commerçant pour suivre vos encaissements.</p>
+    <label class="field">
+      <span>Téléphone</span>
+      <input formControlName="phoneNumber" inputmode="tel" autocomplete="username" placeholder="06 22 33 44 55"
+             data-testid="m-phone" />
+      @if (loginForm.controls.phoneNumber.touched && loginForm.controls.phoneNumber.invalid) {
+        <small class="field-error">Numéro marocain à 10 chiffres.</small>
+      }
+    </label>
+    <label class="field">
+      <span>Mot de passe</span>
+      <input formControlName="password" type="password" autocomplete="current-password" data-testid="m-password" />
+    </label>
+    @if (loginError()) {
+      <p class="notice notice-error" role="alert" data-testid="m-login-error">{{ loginError() }}</p>
+    }
+    <button type="submit" class="btn btn-block" [disabled]="loading()" data-testid="m-login">Se connecter</button>
+  </form>
+} @else {
+  <div class="toolbar">
+    <form [formGroup]="filterForm" (ngSubmit)="applyFilters()" class="filters" novalidate>
+      <label class="field">
+        <span>Statut</span>
+        <select formControlName="status" data-testid="m-status">
+          <option value="">Tous</option>
+          @for (s of statuses; track s) {
+            <option [value]="s">{{ statusLabel(s) }}</option>
+          }
+        </select>
+      </label>
+      <label class="field">
+        <span>Du</span>
+        <input type="date" formControlName="from" data-testid="m-from" />
+      </label>
+      <label class="field">
+        <span>Au</span>
+        <input type="date" formControlName="to" data-testid="m-to" />
+      </label>
+      <div class="filter-actions">
+        <button type="submit" class="btn btn-small" data-testid="m-apply">Filtrer</button>
+        <button type="button" class="btn btn-small btn-secondary" (click)="clearFilters()">Effacer</button>
+      </div>
+    </form>
+    <button type="button" class="link-button" (click)="logout()" data-testid="m-logout">Se déconnecter</button>
+  </div>
+
+  @if (listError()) {
+    <p class="notice notice-error" role="alert" data-testid="m-list-error">{{ listError() }}</p>
+  }
+
+  @if (result(); as page) {
+    <p class="muted count" data-testid="m-count">
+      {{ page.totalElements }} transaction{{ page.totalElements > 1 ? 's' : '' }}
+    </p>
+    @if (page.content.length === 0) {
+      <p class="empty">Aucune transaction pour ces critères.</p>
+    } @else {
+      <table class="tx" data-testid="m-table">
+        <thead>
+          <tr><th scope="col">Date</th><th scope="col">Commande</th><th scope="col">Montant</th><th scope="col">Carte</th><th scope="col">Statut</th></tr>
+        </thead>
+        <tbody>
+          @for (t of page.content; track t.transactionId) {
+            <tr data-testid="m-row">
+              <td data-label="Date">{{ t.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+              <td data-label="Commande">{{ t.orderReference }}</td>
+              <td data-label="Montant" class="amount">{{ formatMad(t.amountCents) }}</td>
+              <td data-label="Carte" class="pan">{{ t.maskedPan }}</td>
+              <td data-label="Statut">
+                <span class="badge" [attr.data-status]="t.status">{{ statusLabel(t.status) }}</span>
+                @if (t.refusalCode) {
+                  <span class="reason">{{ refusalLabel(t.refusalCode) }}</span>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+    @if (page.totalPages > 1) {
+      <nav class="pager" aria-label="Pages">
+        <button type="button" class="btn btn-small btn-secondary" [disabled]="page.page === 0 || loading()"
+                (click)="goTo(page.page - 1)" data-testid="m-prev">Précédent</button>
+        <span>Page {{ page.page + 1 }} sur {{ page.totalPages }}</span>
+        <button type="button" class="btn btn-small btn-secondary" [disabled]="page.page + 1 >= page.totalPages || loading()"
+                (click)="goTo(page.page + 1)" data-testid="m-next">Suivant</button>
+      </nav>
+    }
+  }
+}
