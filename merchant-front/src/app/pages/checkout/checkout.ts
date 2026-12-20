@@ -136,8 +136,17 @@ export class Checkout {
     this.handle(this.api.submitOtp(current.transactionId, otp));
   }
 
-  /** Nouvel essai de la MÊME commande : même orderReference, donc jamais de double débit. */
+  /**
+   * Nouvel essai après un refus ou une annulation DÉFINITIFS : rien n'a été débité, c'est une nouvelle
+   * tentative de paiement, donc une nouvelle clé d'idempotence (sinon le serveur rejette une autre carte
+   * pour la même commande). Si la décision n'est pas connue (pas de réponse, attente), on garde la même
+   * orderReference : un nouvel essai ne peut jamais provoquer un double débit.
+   */
   protected retry(): void {
+    const last = this.result();
+    if (last && (last.status === 'REFUSEE' || last.status === 'ANNULEE')) {
+      this.orderReference = newOrderReference();
+    }
     this.result.set(null);
     this.step.set('form');
   }
