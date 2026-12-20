@@ -65,6 +65,10 @@ public class Transaction {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** CFL-70 : montant capturé (≤ montant autorisé), base des remboursements (CFL-58). */
+    @Column(name = "captured_amount", precision = 19, scale = 2)
+    private BigDecimal capturedAmount;
+
     @Version
     private Long version;                    // protège les accès concurrents
 
@@ -125,5 +129,11 @@ public class Transaction {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    /** CFL-70 : AUTORISEE → CAPTUREE. Le code d'autorisation est conservé. */
+    public void markCaptured(BigDecimal amount) {
+        changeStatus(TransactionStatus.CAPTUREE, null);
+        this.capturedAmount = amount.setScale(Money.SCALE, java.math.RoundingMode.UNNECESSARY);
     }
 }

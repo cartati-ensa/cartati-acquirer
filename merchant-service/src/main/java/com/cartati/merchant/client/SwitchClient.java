@@ -77,4 +77,17 @@ public class SwitchClient {
                 .retrieve()
                 .body(SwitchResponse.class);
     }
+
+    /**
+     * CFL-70 : capture d'une transaction autorisée (contrat A→B :
+     * POST /api/v1/authorizations/{id}/capture, corps {"amount": centimes}).
+     */
+    public SwitchResponse capture(String transactionId, long amountCents) {
+        return restClient.post()
+                .uri("/api/v1/authorizations/{transactionId}/capture", transactionId)
+                .header("X-Transaction-Id", transactionId)
+                .body(Map.of("amount", amountCents))
+                .retrieve()
+                .body(SwitchResponse.class);
+    }
 }

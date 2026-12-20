@@ -132,6 +132,70 @@ public class TransactionService {
         return TransactionResponse.from(t);
     }
 
+    /**
+     * CFL-70 : capture d'une transaction autorisée (AUTORISEE → CAPTUREE), sur décision du commerçant.
+     * <ul>
+     *   <li>déjà CAPTUREE → état renvoyé tel quel, sans rappel du switch (jamais de double débit) ;</li>
+     *   <li>autre statut que AUTORISEE → 409 ;</li>
+     *   <li>montant absent → montant autorisé complet ; sinon entre 1 et le montant autorisé (contrat A→B) ;</li>
+     *   <li>switch injoignable ou en erreur → la transaction reste AUTORISEE et peut être recapturée.</li>
+     * </ul>
+     * Appel réseau hors transaction ; application de la réponse sur une relecture fraîche, reprise bornée
+     * en cas de conflit optimiste (sans nouvel appel réseau).
+     */
+    public TransactionResponse capture(String transactionId, Long amountCents) {
+        Transaction t = repository.findById(transactionId)
+                .orElseThrow(() -> new TransactionNotFoundException(transactionId));
+        if (t.getStatus() == TransactionStatus.CAPTUREE) {
+            return TransactionResponse.from(t);
+        }
+        if (t.getStatus() != TransactionStatus.AUTORISEE) {
+            throw new InvalidTransactionStateException(
+                    "Seule une transaction autorisée peut être capturée (statut actuel : " + t.getStatus() + ")");
+        }
+        long cents = amountCents == null ? t.getAmountCents() : amountCents;
+        if (cents <= 0 || cents > t.getAmountCents()) {
+            throw new InvalidCaptureAmountException(cents, t.getAmountCents());
+        }
+
+        SwitchResponse resp;
+        MDC.put("transactionId", transactionId);
+        try {
+            resp = switchClient.capture(transactionId, cents); // réseau hors transaction
+        } catch (HttpClientErrorException.Conflict refused) {
+            throw new InvalidTransactionStateException("La banque refuse la capture de la transaction " + transactionId);
+        } catch (RestClientException e) {
+            log.warn("Switch injoignable pour la capture : {}", e.getClass().getSimpleName());
+            throw new SwitchCallException(transactionId, e);
+        } finally {
+            MDC.remove("transactionId");
+        }
+
+        if (resp == null || !transactionId.equals(resp.transactionId())
+                || !TransactionStatus.CAPTUREE.name().equals(resp.status())) {
+            log.warn("Capture non confirmée par le switch : statut {}", resp == null ? null : resp.status());
+            return TransactionResponse.from(repository.findById(transactionId)
+                    .orElseThrow(() -> new TransactionNotFoundException(transactionId)));
+        }
+        for (int attempt = 1; attempt <= MAX_APPLY_ATTEMPTS; attempt++) {
+            Transaction fresh = repository.findById(transactionId)
+                    .orElseThrow(() -> new TransactionNotFoundException(transactionId));
+            if (fresh.getStatus() != TransactionStatus.AUTORISEE) {
+                return TransactionResponse.from(fresh); // déjà capturée (ou modifiée) entre-temps
+            }
+            fresh.markCaptured(Money.fromCents(cents));
+            try {
+                repository.saveAndFlush(fresh);
+                log.info("Transaction capturée amountCents={}", cents);
+                return TransactionResponse.from(fresh);
+            } catch (ObjectOptimisticLockingFailureException concurrent) {
+                log.warn("Conflit optimiste à la capture (tentative {}/{}), relecture", attempt, MAX_APPLY_ATTEMPTS);
+            }
+        }
+        return TransactionResponse.from(repository.findById(transactionId)
+                .orElseThrow(() -> new TransactionNotFoundException(transactionId)));
+    }
+
     /** Décision locale : l'émetteur n'a aucune trace de la transaction, elle est refusée sans débit. */
     private SwitchResponse unknownAtIssuer(String transactionId) {
         return new SwitchResponse(transactionId, TransactionStatus.REFUSEE.name(), "BANQUE_INDISPONIBLE", null,

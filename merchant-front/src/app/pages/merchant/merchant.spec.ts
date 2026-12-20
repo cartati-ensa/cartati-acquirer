@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { Observable, of, throwError } from 'rxjs';
 import { MerchantApi } from '../../core/merchant-api';
-import { LoginResult, MerchantApiError, TransactionFilters, TransactionPage } from '../../core/merchant-space.models';
+import { LoginResult, MerchantApiError, MerchantTransaction, TransactionFilters, TransactionPage } from '../../core/merchant-space.models';
 import { MerchantSpace } from './merchant';
 
 class FakeMerchantApi extends MerchantApi {
@@ -22,6 +22,16 @@ class FakeMerchantApi extends MerchantApi {
     ],
     page: 0, size: 10, totalElements: 12, totalPages: 2,
   };
+
+  captureError: MerchantApiError | null = null;
+  captured: string[] = [];
+
+  capture(_token: string, transactionId: string): Observable<MerchantTransaction> {
+    this.captured.push(transactionId);
+    if (this.captureError) return throwError(() => this.captureError);
+    const t = this.pageResult.content.find((x) => x.transactionId === transactionId)!;
+    return of({ ...t, status: 'CAPTUREE' });
+  }
 
   login(): Observable<LoginResult> {
     return this.loginError ? throwError(() => this.loginError) : of(this.loginResult);
@@ -110,5 +120,38 @@ describe('Espace commerçant (CFL-57)', () => {
     login();
     expect(el.querySelector('[data-testid="m-login"]')).not.toBeNull();
     expect(el.querySelector('[data-testid="m-login-error"]')!.textContent).toContain('Session expirée');
+  }));
+
+  it('CFL-70 : bouton Capturer seulement sur les transactions acceptées, la ligne passe à Capturée', fakeAsync(() => {
+    login();
+    const buttons = el.querySelectorAll<HTMLButtonElement>('[data-testid="m-capture"]');
+    expect(buttons.length).toBe(1); // t1 AUTORISEE ; t2 REFUSEE n'a pas de bouton
+    buttons[0].click();
+    tick();
+    fixture.detectChanges();
+    expect(api.captured).toEqual(['t1']);
+    const rows = el.querySelectorAll('[data-testid="m-row"]');
+    expect(rows[0].textContent).toContain('Capturée');
+    expect(el.querySelectorAll('[data-testid="m-capture"]').length).toBe(0);
+    expect(el.querySelector('[data-testid="m-capture-ok"]')!.textContent).toContain('CMD-3');
+  }));
+
+  it('CFL-70 : banque sans réponse → message, la ligne reste Acceptée', fakeAsync(() => {
+    api.captureError = 'UNAVAILABLE';
+    login();
+    el.querySelector<HTMLButtonElement>('[data-testid="m-capture"]')!.click();
+    tick();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="m-list-error"]')!.textContent).toContain('rien n’a été capturé');
+    expect(el.querySelectorAll('[data-testid="m-row"]')[0].textContent).toContain('Acceptée');
+  }));
+
+  it('CFL-70 : transaction plus capturable (409) → message clair', fakeAsync(() => {
+    api.captureError = 'CONFLICT';
+    login();
+    el.querySelector<HTMLButtonElement>('[data-testid="m-capture"]')!.click();
+    tick();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="m-list-error"]')!.textContent).toContain('ne peut plus être capturée');
   }));
 });

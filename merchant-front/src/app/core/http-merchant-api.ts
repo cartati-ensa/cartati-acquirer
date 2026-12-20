@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, throwError, timeout } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { MerchantApi } from './merchant-api';
-import { LoginResult, MerchantApiError, TransactionFilters, TransactionPage } from './merchant-space.models';
+import { LoginResult, MerchantApiError, MerchantTransaction, TransactionFilters, TransactionPage } from './merchant-space.models';
 
 @Injectable()
 export class HttpMerchantApi extends MerchantApi {
@@ -27,6 +27,16 @@ export class HttpMerchantApi extends MerchantApi {
       })
       .pipe(timeout(environment.httpTimeoutMs), catchError((e) => throwError(() => toError(e, false))));
   }
+
+  capture(token: string, transactionId: string): Observable<MerchantTransaction> {
+    return this.http
+      .post<MerchantTransaction>(
+        `${environment.apiBaseUrl}/transactions/${encodeURIComponent(transactionId)}/capture`,
+        null,
+        { headers: new HttpHeaders({ Authorization: `Bearer ${token}` }) },
+      )
+      .pipe(timeout(environment.httpTimeoutMs), catchError((e) => throwError(() => toError(e, false))));
+  }
 }
 
 function toError(e: unknown, login: boolean): MerchantApiError {
@@ -34,6 +44,9 @@ function toError(e: unknown, login: boolean): MerchantApiError {
     if (login && (e.status === 400 || e.status === 401 || e.status === 403 || e.status === 423)) return 'INVALID_CREDENTIALS';
     if (e.status === 401) return 'UNAUTHORIZED';
     if (e.status === 403) return 'FORBIDDEN';
+    if (e.status === 404) return 'NOT_FOUND';
+    if (e.status === 409) return 'CONFLICT';
+    if (e.status === 503 || e.status === 504) return 'UNAVAILABLE';
   }
   return 'NETWORK';
 }

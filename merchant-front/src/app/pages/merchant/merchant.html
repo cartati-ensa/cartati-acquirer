@@ -51,6 +51,9 @@
   @if (listError()) {
     <p class="notice notice-error" role="alert" data-testid="m-list-error">{{ listError() }}</p>
   }
+  @if (captureMessage()) {
+    <p class="notice notice-ok" role="status" data-testid="m-capture-ok">{{ captureMessage() }}</p>
+  }
 
   @if (result(); as page) {
     <p class="muted count" data-testid="m-count">
@@ -61,7 +64,7 @@
     } @else {
       <table class="tx" data-testid="m-table">
         <thead>
-          <tr><th scope="col">Date</th><th scope="col">Commande</th><th scope="col">Montant</th><th scope="col">Carte</th><th scope="col">Statut</th></tr>
+          <tr><th scope="col">Date</th><th scope="col">Commande</th><th scope="col">Montant</th><th scope="col">Carte</th><th scope="col">Statut</th><th scope="col"><span class="visually-hidden">Action</span></th></tr>
         </thead>
         <tbody>
           @for (t of page.content; track t.transactionId) {
@@ -74,6 +77,14 @@
                 <span class="badge" [attr.data-status]="t.status">{{ statusLabel(t.status) }}</span>
                 @if (t.refusalCode) {
                   <span class="reason">{{ refusalLabel(t.refusalCode) }}</span>
+                }
+              </td>
+              <td data-label="Action" class="action">
+                @if (t.status === 'AUTORISEE') {
+                  <button type="button" class="btn btn-small" [disabled]="capturing() !== null"
+                          (click)="capture(t.transactionId)" data-testid="m-capture">
+                    {{ capturing() === t.transactionId ? 'Capture…' : 'Capturer' }}
+                  </button>
                 }
               </td>
             </tr>

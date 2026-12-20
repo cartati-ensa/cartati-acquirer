@@ -33,4 +33,11 @@ export interface LoginResult {
 }
 
 /** Erreurs distinguées par l'écran : session expirée, accès refusé, identifiants faux, réseau. */
-export type MerchantApiError = 'UNAUTHORIZED' | 'FORBIDDEN' | 'INVALID_CREDENTIALS' | 'NETWORK';
+export type MerchantApiError =
+  | 'UNAUTHORIZED'
+  | 'FORBIDDEN'
+  | 'INVALID_CREDENTIALS'
+  | 'NOT_FOUND'
+  | 'CONFLICT' // CFL-70 : la transaction ne peut plus être capturée
+  | 'UNAVAILABLE' // banque ou switch sans réponse : rien n'a changé, on peut réessayer
+  | 'NETWORK';
