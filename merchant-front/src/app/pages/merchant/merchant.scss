@@ -31,6 +31,9 @@ h1 { margin-bottom: 24px; }
 .badge[data-status='REMBOURSEE'], .badge[data-status='ANNULEE'] { background: var(--majorelle-tint); color: var(--majorelle-dark); }
 .reason { display: block; margin-top: 4px; font-size: 0.82rem; color: var(--muted); }
 
+.action { text-align: right; white-space: nowrap; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
 .pager { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 18px; }
 
 /* Téléphone : chaque transaction devient une carte, libellés repris de data-label */
@@ -42,4 +45,7 @@ h1 { margin-bottom: 24px; }
   .tx td { display: flex; justify-content: space-between; gap: 12px; border-bottom: 0; padding: 6px 14px; }
   .tx td::before { content: attr(data-label); color: var(--muted); font-size: 0.85rem; font-weight: 400; }
   .filters .field { min-width: 0; flex: 1 1 140px; }
+  .tx td.action:empty, .tx td.action:not(:has(button)) { display: none; }
+  .tx td.action::before { content: none; }
+  .tx td.action { justify-content: flex-end; }
 }

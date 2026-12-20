@@ -2,11 +2,19 @@ package com.cartati.merchant.space;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.cartati.merchant.client.SwitchClient;
+import com.cartati.merchant.client.dto.SwitchResponse;
 import com.cartati.merchant.money.Money;
 import com.cartati.merchant.transaction.Transaction;
 import com.cartati.merchant.transaction.TransactionRepository;
@@ -18,6 +26,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -31,6 +41,7 @@ class MerchantSpaceControllerTest {
     @Autowired MockMvc mockMvc;
     @Autowired TransactionRepository transactions;
     @Autowired MerchantUserRepository merchantUsers;
+    @MockBean SwitchClient switchClient;
 
     private final UUID merchantUser = UUID.randomUUID();
 
@@ -46,14 +57,14 @@ class MerchantSpaceControllerTest {
         save("M-0002", "AUTRE-1", 9900, TransactionStatus.AUTORISEE, "2026-12-20T08:30:00Z");
     }
 
-    private void save(String merchantId, String order, long cents, TransactionStatus status, String createdAt) {
+    private Transaction save(String merchantId, String order, long cents, TransactionStatus status, String createdAt) {
         Transaction t = new Transaction(merchantId, order, Money.fromCents(cents), "MAD", "400000******1396");
         if (status != TransactionStatus.EN_ATTENTE) {
             t.applyDecision(status, status == TransactionStatus.REFUSEE ? "SOLDE_INSUFFISANT" : null, false,
                     status == TransactionStatus.AUTORISEE ? "AUTH-1" : null);
         }
         ReflectionTestUtils.setField(t, "createdAt", Instant.parse(createdAt));
-        transactions.save(t);
+        return transactions.save(t);
     }
 
     @Test
@@ -147,5 +158,72 @@ class MerchantSpaceControllerTest {
         mockMvc.perform(put("/api/merchants/M_01/users/" + UUID.randomUUID())
                         .header("X-User-Id", UUID.randomUUID()).header("X-User-Role", "ADMIN"))
                 .andExpect(status().isBadRequest());
+    }
+
+    // --- CFL-70 : capture depuis l'espace commerçant ---
+
+    private String capturable(String merchantId) {
+        return save(merchantId, "CAP-" + merchantId, 4200, TransactionStatus.AUTORISEE, "2026-12-20T12:00:00Z")
+                .getTransactionId();
+    }
+
+    @Test
+    void le_commercant_capture_sa_transaction_autorisee() throws Exception {
+        String id = capturable("M-0001");
+        when(switchClient.capture(id, 4200L)).thenReturn(new SwitchResponse(
+                id, "CAPTUREE", null, null, false, null, null, "400000******1396", 4200L, "MAD", Instant.now()));
+
+        mockMvc.perform(post(LIST + "/" + id + "/capture")
+                        .header("X-User-Id", merchantUser).header("X-User-Role", "MERCHANT"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CAPTUREE"))
+                .andExpect(jsonPath("$.authorizationCode").value("AUTH-1"));
+        assertThat(transactions.findById(id).orElseThrow().getCapturedAmount()).isEqualByComparingTo("42.00");
+    }
+
+    @Test
+    void capture_partielle_par_le_corps_et_montant_trop_eleve_400() throws Exception {
+        String id = capturable("M-0001");
+        when(switchClient.capture(id, 1000L)).thenReturn(new SwitchResponse(
+                id, "CAPTUREE", null, null, false, null, null, "400000******1396", 4200L, "MAD", Instant.now()));
+
+        mockMvc.perform(post(LIST + "/" + id + "/capture").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amountCents\":999999}")
+                        .header("X-User-Id", merchantUser).header("X-User-Role", "MERCHANT"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post(LIST + "/" + id + "/capture").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amountCents\":1000}")
+                        .header("X-User-Id", merchantUser).header("X-User-Role", "MERCHANT"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CAPTUREE"));
+    }
+
+    @Test
+    void transaction_d_un_autre_commercant_404_sans_appel_au_switch() throws Exception {
+        String other = capturable("M-0002");
+
+        mockMvc.perform(post(LIST + "/" + other + "/capture")
+                        .header("X-User-Id", merchantUser).header("X-User-Role", "MERCHANT"))
+                .andExpect(status().isNotFound());
+        verify(switchClient, never()).capture(anyString(), anyLong());
+    }
+
+    @Test
+    void capture_sans_identite_401_et_role_client_403() throws Exception {
+        String id = capturable("M-0001");
+        mockMvc.perform(post(LIST + "/" + id + "/capture")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post(LIST + "/" + id + "/capture")
+                        .header("X-User-Id", merchantUser).header("X-User-Role", "CLIENT"))
+                .andExpect(status().isForbidden());
+        verify(switchClient, never()).capture(anyString(), anyLong());
+    }
+
+    @Test
+    void capture_d_une_transaction_refusee_409() throws Exception {
+        String refused = transactions.findAll().stream()
+                .filter(t -> "CMD-2".equals(t.getOrderReference())).findFirst().orElseThrow().getTransactionId();
+        mockMvc.perform(post(LIST + "/" + refused + "/capture")
+                        .header("X-User-Id", merchantUser).header("X-User-Role", "MERCHANT"))
+                .andExpect(status().isConflict());
     }
 }

@@ -66,6 +66,7 @@ le saisit dans la boutique, et l'émetteur autorise ou refuse. Tout le parcours 
 | 17 | `/commercant` : se connecter avec le commerçant de démo | Ses transactions, les plus récentes d'abord, cartes masquées | CFL-57 |
 | 18 | Filtrer par statut « Refusée », puis par dates ; changer de page | Seules les transactions correspondantes ; pagination | CFL-57 |
 | 19 | `/commercant` avec le porteur de démo (rôle CLIENT) | « Ce compte n'est pas un compte commerçant » | CFL-57 |
+| 20 | `/commercant` : « Capturer » sur une transaction acceptée | Passe à « Capturée » ; plus de bouton ; un 2e clic est impossible | CFL-70, CFL-69, CFL-50 |
 
 ## Si quelque chose ne va pas
 

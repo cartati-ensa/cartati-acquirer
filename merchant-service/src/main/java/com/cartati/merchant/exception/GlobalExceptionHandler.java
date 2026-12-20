@@ -41,6 +41,15 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(com.cartati.merchant.transaction.InvalidCaptureAmountException.class)
+    public ProblemDetail handleInvalidCaptureAmount(com.cartati.merchant.transaction.InvalidCaptureAmountException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setTitle("Montant de capture invalide");
+        problem.setProperty("code", "INVALID_CAPTURE_AMOUNT");
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
+
     @ExceptionHandler(IdempotencyConflictException.class)
     public ProblemDetail handleIdempotencyConflict(IdempotencyConflictException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());

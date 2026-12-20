@@ -1,7 +1,9 @@
 package com.cartati.merchant.space;
 
 import com.cartati.merchant.transaction.Transaction;
+import com.cartati.merchant.transaction.TransactionNotFoundException;
 import com.cartati.merchant.transaction.TransactionRepository;
+import com.cartati.merchant.transaction.TransactionService;
 import com.cartati.merchant.transaction.TransactionStatus;
 import com.cartati.merchant.transaction.dto.TransactionResponse;
 import java.time.LocalDate;
@@ -30,10 +32,13 @@ public class MerchantSpaceService {
 
     private final MerchantUserRepository merchantUsers;
     private final TransactionRepository transactions;
+    private final TransactionService transactionService;
 
-    public MerchantSpaceService(MerchantUserRepository merchantUsers, TransactionRepository transactions) {
+    public MerchantSpaceService(MerchantUserRepository merchantUsers, TransactionRepository transactions,
+                                TransactionService transactionService) {
         this.merchantUsers = merchantUsers;
         this.transactions = transactions;
+        this.transactionService = transactionService;
     }
 
     /**
@@ -43,12 +48,7 @@ public class MerchantSpaceService {
     @Transactional(readOnly = true)
     public TransactionPage list(UUID userId, String role, TransactionStatus status,
                                 LocalDate from, LocalDate to, int page, int size) {
-        if (!ROLE_MERCHANT.equals(role)) {
-            throw new MerchantAccessDeniedException("Espace réservé aux commerçants");
-        }
-        String merchantId = merchantUsers.findById(userId)
-                .map(MerchantUser::getMerchantId)
-                .orElseThrow(() -> new MerchantAccessDeniedException("Aucun commerçant n'est rattaché à ce compte"));
+        String merchantId = merchantOf(userId, role);
 
         Specification<Transaction> spec = (root, query, cb) -> cb.equal(root.get("merchantId"), merchantId);
         if (status != null) {
@@ -65,6 +65,28 @@ public class MerchantSpaceService {
         PageRequest request = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE),
                 Sort.by(Sort.Direction.DESC, "createdAt"));
         return TransactionPage.from(transactions.findAll(spec, request).map(TransactionResponse::from));
+    }
+
+    /**
+     * CFL-70 : capture d'une transaction du commerçant de l'appelant. Une transaction d'un autre
+     * commerçant est traitée comme inexistante (404), pour ne rien révéler. Pas de transaction Spring
+     * ici : l'appel au switch ne doit pas tenir de connexion ni de verrou en base.
+     */
+    public TransactionResponse capture(UUID userId, String role, String transactionId, Long amountCents) {
+        String merchantId = merchantOf(userId, role);
+        transactions.findById(transactionId)
+                .filter(t -> merchantId.equals(t.getMerchantId()))
+                .orElseThrow(() -> new TransactionNotFoundException(transactionId));
+        return transactionService.capture(transactionId, amountCents);
+    }
+
+    private String merchantOf(UUID userId, String role) {
+        if (!ROLE_MERCHANT.equals(role)) {
+            throw new MerchantAccessDeniedException("Espace réservé aux commerçants");
+        }
+        return merchantUsers.findById(userId)
+                .map(MerchantUser::getMerchantId)
+                .orElseThrow(() -> new MerchantAccessDeniedException("Aucun commerçant n'est rattaché à ce compte"));
     }
 
     /** Rattachement d'un utilisateur MERCHANT du socle à un commerçant (réservé à l'administrateur). */

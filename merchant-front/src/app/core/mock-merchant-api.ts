@@ -22,6 +22,15 @@ export class MockMerchantApi extends MerchantApi {
     const content = all.slice(page * size, page * size + size);
     return of({ content, page, size, totalElements: all.length, totalPages: Math.ceil(all.length / size) }).pipe(delay(150));
   }
+
+  capture(_token: string, transactionId: string): Observable<MerchantTransaction> {
+    const t = this.data.find((x) => x.transactionId === transactionId);
+    if (!t) return throwError(() => 'NOT_FOUND');
+    if (t.status === 'CAPTUREE') return of({ ...t }).pipe(delay(150));
+    if (t.status !== 'AUTORISEE') return throwError(() => 'CONFLICT');
+    t.status = 'CAPTUREE';
+    return of({ ...t }).pipe(delay(300));
+  }
 }
 
 function generate(): MerchantTransaction[] {

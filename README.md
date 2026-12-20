@@ -57,7 +57,15 @@ cartes masquées.
 | Méthode | Chemin | Accès |
 |---|---|---|
 | `GET` | `/api/transactions?status=&from=AAAA-MM-JJ&to=AAAA-MM-JJ&page=0&size=20` | JWT MERCHANT (taille max 100) |
+| `POST` | `/api/transactions/{id}/capture` (corps facultatif `{"amountCents": …}`) | JWT MERCHANT : capture d'une transaction de **son** commerçant (CFL-70) |
 | `PUT` | `/api/merchants/{merchantId}/users/{userId}` | JWT ADMIN : rattache un utilisateur MERCHANT à un commerçant |
+
+**Règle de capture (CFL-70)** : manuelle, par le commerçant, depuis l'espace commerçant (bouton « Capturer »
+sur une transaction acceptée). Sans montant, tout le montant autorisé est capturé ; sinon entre 1 centime et
+le montant autorisé (une seule capture, contrat A → B). Une transaction déjà capturée n'est jamais renvoyée au
+switch (pas de double débit) ; si la banque ne répond pas, elle reste AUTORISEE et peut être recapturée.
+Seules les transactions CAPTUREE partent dans la compensation du soir (CFL-61). La capture laisse le temps
+d'annuler avant capture (CFL-58).
 
 L'identité vient des en-têtes `X-User-Id` / `X-User-Role` injectés par la Gateway à partir du JWT vérifié
 (jamais du client). Au démarrage, user-service aligne la contrainte `users_role_check` de PostgreSQL sur

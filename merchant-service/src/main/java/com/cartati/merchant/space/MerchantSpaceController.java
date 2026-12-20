@@ -1,12 +1,16 @@
 package com.cartati.merchant.space;
 
 import com.cartati.merchant.transaction.TransactionStatus;
+import com.cartati.merchant.transaction.dto.TransactionResponse;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -40,6 +44,17 @@ public class MerchantSpaceController {
             @RequestParam(defaultValue = "20") int size) {
         requireIdentity(userId, role);
         return service.list(userId, role, status, from, to, page, size);
+    }
+
+    /** CFL-70 : capture d'une transaction autorisée du commerçant (montant facultatif, total par défaut). */
+    @PostMapping("/api/transactions/{transactionId}/capture")
+    public TransactionResponse capture(
+            @RequestHeader(value = USER_ID_HEADER, required = false) UUID userId,
+            @RequestHeader(value = USER_ROLE_HEADER, required = false) String role,
+            @PathVariable String transactionId,
+            @Valid @RequestBody(required = false) CaptureRequest request) {
+        requireIdentity(userId, role);
+        return service.capture(userId, role, transactionId, request == null ? null : request.amountCents());
     }
 
     /** Rattache un utilisateur MERCHANT du socle à un commerçant (ADMIN uniquement). */

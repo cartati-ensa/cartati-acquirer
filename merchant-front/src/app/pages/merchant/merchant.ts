@@ -49,6 +49,9 @@ export class MerchantSpace {
   protected readonly loading = signal(false);
   protected readonly listError = signal<string | null>(null);
   protected readonly result = signal<TransactionPage | null>(null);
+  /** CFL-70 : transaction en cours de capture (bouton désactivé) et message de la dernière capture. */
+  protected readonly capturing = signal<string | null>(null);
+  protected readonly captureMessage = signal<string | null>(null);
 
   protected readonly loginForm = this.fb.nonNullable.group({
     phoneNumber: ['', [Validators.required, Validators.pattern(/^0[5-7]\d{8}$/)]],
@@ -119,9 +122,44 @@ export class MerchantSpace {
     this.load();
   }
 
+  /** CFL-70 : capture d'une transaction autorisée ; la ligne est mise à jour avec la réponse. */
+  protected capture(transactionId: string): void {
+    const token = this.token();
+    if (!token || this.capturing()) return;
+    this.capturing.set(transactionId);
+    this.captureMessage.set(null);
+    this.listError.set(null);
+    this.api.capture(token, transactionId).subscribe({
+      next: (updated) => {
+        this.capturing.set(null);
+        const page = this.result();
+        if (page) {
+          this.result.set({
+            ...page,
+            content: page.content.map((t) => (t.transactionId === transactionId ? { ...t, ...updated } : t)),
+          });
+        }
+        this.captureMessage.set(`Transaction ${updated.orderReference} capturée.`);
+      },
+      error: (e: MerchantApiError) => {
+        this.capturing.set(null);
+        if (e === 'UNAUTHORIZED') {
+          this.logout('Session expirée, reconnectez-vous.');
+        } else if (e === 'CONFLICT') {
+          this.listError.set('Cette transaction ne peut plus être capturée. Rechargez la liste.');
+        } else if (e === 'UNAVAILABLE' || e === 'NETWORK') {
+          this.listError.set('La banque n’a pas répondu : rien n’a été capturé, réessayez.');
+        } else {
+          this.listError.set('Capture impossible pour cette transaction.');
+        }
+      },
+    });
+  }
+
   protected logout(message: string | null = null): void {
     this.token.set(null);
     this.result.set(null);
+    this.captureMessage.set(null);
     this.listError.set(null);
     this.loginError.set(message);
   }

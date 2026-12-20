@@ -86,4 +86,24 @@ class SwitchClientTest {
         assertThat(resp.status()).isEqualTo("AUTORISEE");
         server.verify();
     }
+
+    @Test
+    void capture_envoie_le_montant_en_centimes_au_bon_chemin() {
+        server.expect(requestTo("http://localhost:8083/api/v1/authorizations/uuid-004/capture"))
+              .andExpect(method(HttpMethod.POST))
+              .andExpect(header("X-Transaction-Id", "uuid-004"))
+              .andExpect(jsonPath("$.amount").value(1500))
+              .andRespond(withSuccess(
+                  "{\"transactionId\":\"uuid-004\",\"status\":\"CAPTUREE\",\"declineCode\":null," +
+                  "\"message\":null,\"authorizationCode\":null,\"otpRequired\":false,\"otpExpiresAt\":null," +
+                  "\"maskedPan\":\"411111******1111\",\"amount\":1500,\"capturedAmount\":1500," +
+                  "\"refundedAmount\":null,\"currency\":\"MAD\",\"respondedAt\":\"2026-01-01T00:00:00Z\"}",
+                  MediaType.APPLICATION_JSON));
+
+        SwitchResponse resp = switchClient.capture("uuid-004", 1500L);
+
+        assertThat(resp.status()).isEqualTo("CAPTUREE");
+        assertThat(resp.amount()).isEqualTo(1500L);
+        server.verify();
+    }
 }

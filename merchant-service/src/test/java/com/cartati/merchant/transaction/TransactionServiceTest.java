@@ -381,4 +381,98 @@ class TransactionServiceTest {
 
         assertThat(response.status()).isEqualTo(TransactionStatus.EN_ATTENTE);
     }
+
+    // --- CFL-70 : capture ---
+
+    private Transaction autorisee() {
+        Transaction t = new Transaction("M1", "CMD-CAP", com.cartati.merchant.money.Money.fromCents(1500), "MAD", MASKED);
+        t.applyDecision(TransactionStatus.AUTORISEE, null, false, "AUTH-001");
+        when(repository.findById(t.getTransactionId())).thenReturn(Optional.of(t));
+        return t;
+    }
+
+    private SwitchResponse capturee(String txId) {
+        return new SwitchResponse(txId, "CAPTUREE", null, null, false, null, null, MASKED, 1500L, "MAD", Instant.now());
+    }
+
+    @Test
+    void capture_totale_passe_en_CAPTUREE_et_garde_le_code_d_autorisation() {
+        Transaction t = autorisee();
+        when(switchClient.capture(t.getTransactionId(), 1500L)).thenReturn(capturee(t.getTransactionId()));
+
+        TransactionResponse response = service.capture(t.getTransactionId(), null);
+
+        assertThat(response.status()).isEqualTo(TransactionStatus.CAPTUREE);
+        assertThat(response.authorizationCode()).isEqualTo("AUTH-001");
+        assertThat(t.getCapturedAmount()).isEqualByComparingTo("15.00");
+    }
+
+    @Test
+    void capture_partielle_envoie_le_montant_demande() {
+        Transaction t = autorisee();
+        when(switchClient.capture(t.getTransactionId(), 1000L)).thenReturn(capturee(t.getTransactionId()));
+
+        service.capture(t.getTransactionId(), 1000L);
+
+        verify(switchClient).capture(t.getTransactionId(), 1000L);
+        assertThat(t.getCapturedAmount()).isEqualByComparingTo("10.00");
+    }
+
+    @Test
+    void capture_deja_faite_ne_rappelle_pas_le_switch() {
+        Transaction t = autorisee();
+        t.markCaptured(com.cartati.merchant.money.Money.fromCents(1500));
+
+        TransactionResponse response = service.capture(t.getTransactionId(), null);
+
+        assertThat(response.status()).isEqualTo(TransactionStatus.CAPTUREE);
+        verify(switchClient, never()).capture(anyString(), anyLong());
+    }
+
+    @Test
+    void capture_d_une_transaction_non_autorisee_est_un_conflit() {
+        Transaction t = new Transaction("M1", "CMD-REF", com.cartati.merchant.money.Money.fromCents(1500), "MAD", MASKED);
+        t.applyDecision(TransactionStatus.REFUSEE, "SOLDE_INSUFFISANT", false, null);
+        when(repository.findById(t.getTransactionId())).thenReturn(Optional.of(t));
+
+        assertThatThrownBy(() -> service.capture(t.getTransactionId(), null))
+                .isInstanceOf(InvalidTransactionStateException.class);
+        verify(switchClient, never()).capture(anyString(), anyLong());
+    }
+
+    @Test
+    void capture_superieure_au_montant_autorise_est_refusee() {
+        Transaction t = autorisee();
+
+        assertThatThrownBy(() -> service.capture(t.getTransactionId(), 1501L))
+                .isInstanceOf(InvalidCaptureAmountException.class);
+        assertThatThrownBy(() -> service.capture(t.getTransactionId(), 0L))
+                .isInstanceOf(InvalidCaptureAmountException.class);
+        verify(switchClient, never()).capture(anyString(), anyLong());
+    }
+
+    @Test
+    void capture_switch_injoignable_la_transaction_reste_AUTORISEE() {
+        Transaction t = autorisee();
+        when(switchClient.capture(t.getTransactionId(), 1500L))
+                .thenThrow(new org.springframework.web.client.ResourceAccessException("timeout"));
+
+        assertThatThrownBy(() -> service.capture(t.getTransactionId(), null))
+                .isInstanceOf(SwitchCallException.class);
+        assertThat(t.getStatus()).isEqualTo(TransactionStatus.AUTORISEE);
+        assertThat(t.getCapturedAmount()).isNull();
+    }
+
+    @Test
+    void capture_refusee_par_la_banque_409_est_un_conflit_et_reste_AUTORISEE() {
+        Transaction t = autorisee();
+        when(switchClient.capture(t.getTransactionId(), 1500L)).thenThrow(
+                org.springframework.web.client.HttpClientErrorException.create(
+                        org.springframework.http.HttpStatus.CONFLICT, "Conflict",
+                        org.springframework.http.HttpHeaders.EMPTY, new byte[0], null));
+
+        assertThatThrownBy(() -> service.capture(t.getTransactionId(), null))
+                .isInstanceOf(InvalidTransactionStateException.class);
+        assertThat(t.getStatus()).isEqualTo(TransactionStatus.AUTORISEE);
+    }
 }
