@@ -1,0 +1,39 @@
+import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable, catchError, throwError, timeout } from 'rxjs';
+import { environment } from '../../environments/environment';
+import { MerchantApi } from './merchant-api';
+import { LoginResult, MerchantApiError, TransactionFilters, TransactionPage } from './merchant-space.models';
+
+@Injectable()
+export class HttpMerchantApi extends MerchantApi {
+  private readonly http = inject(HttpClient);
+
+  login(phoneNumber: string, password: string): Observable<LoginResult> {
+    return this.http
+      .post<LoginResult>(`${environment.apiBaseUrl}/auth/login`, { phoneNumber, password })
+      .pipe(timeout(environment.httpTimeoutMs), catchError((e) => throwError(() => toError(e, true))));
+  }
+
+  transactions(token: string, filters: TransactionFilters, page: number, size: number): Observable<TransactionPage> {
+    let params = new HttpParams().set('page', page).set('size', size);
+    if (filters.status) params = params.set('status', filters.status);
+    if (filters.from) params = params.set('from', filters.from);
+    if (filters.to) params = params.set('to', filters.to);
+    return this.http
+      .get<TransactionPage>(`${environment.apiBaseUrl}/transactions`, {
+        params,
+        headers: new HttpHeaders({ Authorization: `Bearer ${token}` }),
+      })
+      .pipe(timeout(environment.httpTimeoutMs), catchError((e) => throwError(() => toError(e, false))));
+  }
+}
+
+function toError(e: unknown, login: boolean): MerchantApiError {
+  if (e instanceof HttpErrorResponse) {
+    if (login && (e.status === 400 || e.status === 401 || e.status === 403 || e.status === 423)) return 'INVALID_CREDENTIALS';
+    if (e.status === 401) return 'UNAUTHORIZED';
+    if (e.status === 403) return 'FORBIDDEN';
+  }
+  return 'NETWORK';
+}

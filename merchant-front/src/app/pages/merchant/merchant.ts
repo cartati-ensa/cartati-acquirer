@@ -1,0 +1,161 @@
+import { DatePipe } from '@angular/common';
+import { Component, inject, signal } from '@angular/core';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MerchantApi } from '../../core/merchant-api';
+import { MerchantApiError, TransactionFilters, TransactionPage } from '../../core/merchant-space.models';
+import { formatMad } from '../../core/money';
+import { DeclineCode, TransactionStatus } from '../../core/payment.models';
+
+const PAGE_SIZE = 10;
+
+const STATUS_LABELS: Record<TransactionStatus, string> = {
+  EN_ATTENTE: 'En attente',
+  AUTORISEE: 'Acceptée',
+  REFUSEE: 'Refusée',
+  ANNULEE: 'Annulée',
+  CAPTUREE: 'Capturée',
+  REMBOURSEE: 'Remboursée',
+};
+
+const REFUSAL_LABELS: Record<DeclineCode, string> = {
+  SOLDE_INSUFFISANT: 'Solde insuffisant',
+  CARTE_BLOQUEE: 'Carte bloquée',
+  CARTE_EXPIREE: 'Carte expirée',
+  PLAFOND_DEPASSE: 'Plafond dépassé',
+  OTP_INVALIDE: 'Code de vérification invalide',
+  SUSPICION_FRAUDE: 'Suspicion de fraude',
+  BANQUE_INDISPONIBLE: 'Banque indisponible',
+};
+
+/**
+ * CFL-57 : espace commerçant. Le jeton reste en mémoire (perdu au rechargement de la page, volontairement) ;
+ * l'API ne renvoie que les transactions du commerçant rattaché au compte, numéros de carte masqués.
+ */
+@Component({
+  selector: 'app-merchant-space',
+  imports: [ReactiveFormsModule, DatePipe],
+  templateUrl: './merchant.html',
+  styleUrl: './merchant.scss',
+})
+export class MerchantSpace {
+  private readonly api = inject(MerchantApi);
+  private readonly fb = inject(FormBuilder);
+
+  protected readonly formatMad = formatMad;
+  protected readonly statuses = Object.keys(STATUS_LABELS) as TransactionStatus[];
+
+  protected readonly token = signal<string | null>(null);
+  protected readonly loginError = signal<string | null>(null);
+  protected readonly loading = signal(false);
+  protected readonly listError = signal<string | null>(null);
+  protected readonly result = signal<TransactionPage | null>(null);
+
+  protected readonly loginForm = this.fb.nonNullable.group({
+    phoneNumber: ['', [Validators.required, Validators.pattern(/^0[5-7]\d{8}$/)]],
+    password: ['', Validators.required],
+  });
+
+  protected readonly filterForm = this.fb.nonNullable.group({
+    status: [''],
+    from: [''],
+    to: [''],
+  });
+
+  private page = 0;
+
+  protected statusLabel(status: TransactionStatus): string {
+    return STATUS_LABELS[status] ?? status;
+  }
+
+  protected refusalLabel(code: DeclineCode | null): string {
+    return code ? (REFUSAL_LABELS[code] ?? code) : '';
+  }
+
+  protected login(): void {
+    if (this.loginForm.invalid) {
+      this.loginForm.markAllAsTouched();
+      return;
+    }
+    const { phoneNumber, password } = this.loginForm.getRawValue();
+    this.loginError.set(null);
+    this.loading.set(true);
+    this.api.login(phoneNumber.replace(/\s/g, ''), password).subscribe({
+      next: (res) => {
+        this.loading.set(false);
+        this.loginForm.controls.password.reset();
+        if (res.passwordChangeRequired) {
+          this.loginError.set('Mot de passe provisoire : changez-le avant d’accéder à votre espace.');
+          return;
+        }
+        if (res.role !== 'MERCHANT') {
+          this.loginError.set('Ce compte n’est pas un compte commerçant.');
+          return;
+        }
+        this.token.set(res.token);
+        this.page = 0;
+        this.load();
+      },
+      error: (e: MerchantApiError) => {
+        this.loading.set(false);
+        this.loginError.set(
+          e === 'INVALID_CREDENTIALS' ? 'Téléphone ou mot de passe incorrect.' : 'Connexion impossible, réessayez.',
+        );
+      },
+    });
+  }
+
+  protected applyFilters(): void {
+    this.page = 0;
+    this.load();
+  }
+
+  protected clearFilters(): void {
+    this.filterForm.reset();
+    this.applyFilters();
+  }
+
+  protected goTo(page: number): void {
+    this.page = page;
+    this.load();
+  }
+
+  protected logout(message: string | null = null): void {
+    this.token.set(null);
+    this.result.set(null);
+    this.listError.set(null);
+    this.loginError.set(message);
+  }
+
+  private load(): void {
+    const token = this.token();
+    if (!token) return;
+    const raw = this.filterForm.getRawValue();
+    const filters: TransactionFilters = {
+      status: (raw.status || null) as TransactionStatus | null,
+      from: raw.from || null,
+      to: raw.to || null,
+    };
+    if (filters.from && filters.to && filters.from > filters.to) {
+      this.listError.set('La date de début doit précéder la date de fin.');
+      return;
+    }
+    this.listError.set(null);
+    this.loading.set(true);
+    this.api.transactions(token, filters, this.page, PAGE_SIZE).subscribe({
+      next: (page) => {
+        this.loading.set(false);
+        this.result.set(page);
+      },
+      error: (e: MerchantApiError) => {
+        this.loading.set(false);
+        if (e === 'UNAUTHORIZED') {
+          this.logout('Session expirée, reconnectez-vous.');
+        } else if (e === 'FORBIDDEN') {
+          this.logout('Aucun commerçant n’est rattaché à ce compte.');
+        } else {
+          this.listError.set('Impossible de charger les transactions, réessayez.');
+        }
+      },
+    });
+  }
+}

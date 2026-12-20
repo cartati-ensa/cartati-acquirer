@@ -1,0 +1,114 @@
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { Observable, of, throwError } from 'rxjs';
+import { MerchantApi } from '../../core/merchant-api';
+import { LoginResult, MerchantApiError, TransactionFilters, TransactionPage } from '../../core/merchant-space.models';
+import { MerchantSpace } from './merchant';
+
+class FakeMerchantApi extends MerchantApi {
+  loginResult: LoginResult = { token: 'jwt', role: 'MERCHANT', passwordChangeRequired: false };
+  loginError: MerchantApiError | null = null;
+  listError: MerchantApiError | null = null;
+  calls: { token: string; filters: TransactionFilters; page: number; size: number }[] = [];
+  pageResult: TransactionPage = {
+    content: [
+      {
+        transactionId: 't1', orderReference: 'CMD-3', amountCents: 12000, currency: 'MAD',
+        maskedPan: '400000******1396', status: 'AUTORISEE', refusalCode: null, createdAt: '2026-12-20T08:00:00Z',
+      },
+      {
+        transactionId: 't2', orderReference: 'CMD-2', amountCents: 2000, currency: 'MAD',
+        maskedPan: '400000******6998', status: 'REFUSEE', refusalCode: 'SOLDE_INSUFFISANT', createdAt: '2026-12-19T09:00:00Z',
+      },
+    ],
+    page: 0, size: 10, totalElements: 12, totalPages: 2,
+  };
+
+  login(): Observable<LoginResult> {
+    return this.loginError ? throwError(() => this.loginError) : of(this.loginResult);
+  }
+  transactions(token: string, filters: TransactionFilters, page: number, size: number): Observable<TransactionPage> {
+    this.calls.push({ token, filters, page, size });
+    return this.listError ? throwError(() => this.listError) : of({ ...this.pageResult, page });
+  }
+}
+
+describe('Espace commerçant (CFL-57)', () => {
+  let fixture: ComponentFixture<MerchantSpace>;
+  let el: HTMLElement;
+  let api: FakeMerchantApi;
+
+  beforeEach(() => {
+    api = new FakeMerchantApi();
+    TestBed.configureTestingModule({ imports: [MerchantSpace], providers: [{ provide: MerchantApi, useValue: api }] });
+    fixture = TestBed.createComponent(MerchantSpace);
+    el = fixture.nativeElement;
+    fixture.detectChanges();
+  });
+
+  function type(id: string, value: string) {
+    const input = el.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-testid="${id}"]`)!;
+    input.value = value;
+    input.dispatchEvent(new Event(input.tagName === 'SELECT' ? 'change' : 'input'));
+  }
+
+  function login() {
+    type('m-phone', '0622334455');
+    type('m-password', 'Secret1234');
+    el.querySelector<HTMLButtonElement>('[data-testid="m-login"]')!.click();
+    tick();
+    fixture.detectChanges();
+  }
+
+  it('connexion commerçant : liste avec montants, cartes masquées et statuts', fakeAsync(() => {
+    login();
+    expect(api.calls[0].token).toBe('jwt');
+    const rows = el.querySelectorAll('[data-testid="m-row"]');
+    expect(rows.length).toBe(2);
+    expect(rows[0].textContent).toContain('CMD-3');
+    expect(rows[0].textContent).toContain('400000******1396');
+    expect(rows[0].textContent).toContain('Acceptée');
+    expect(rows[1].textContent).toContain('Solde insuffisant');
+    expect(el.querySelector('[data-testid="m-count"]')!.textContent).toContain('12 transactions');
+  }));
+
+  it('filtres statut et dates transmis à l’API, retour en première page', fakeAsync(() => {
+    login();
+    el.querySelector<HTMLButtonElement>('[data-testid="m-next"]')!.click();
+    tick();
+    type('m-status', 'REFUSEE');
+    type('m-from', '2026-12-19');
+    type('m-to', '2026-12-20');
+    el.querySelector<HTMLButtonElement>('[data-testid="m-apply"]')!.click();
+    tick();
+    const last = api.calls[api.calls.length - 1];
+    expect(last.filters).toEqual({ status: 'REFUSEE', from: '2026-12-19', to: '2026-12-20' });
+    expect(last.page).toBe(0);
+  }));
+
+  it('pagination : page suivante', fakeAsync(() => {
+    login();
+    el.querySelector<HTMLButtonElement>('[data-testid="m-next"]')!.click();
+    tick();
+    expect(api.calls[api.calls.length - 1].page).toBe(1);
+  }));
+
+  it('compte non commerçant : refusé sans appeler la liste', fakeAsync(() => {
+    api.loginResult = { token: 'jwt', role: 'CLIENT', passwordChangeRequired: false };
+    login();
+    expect(api.calls.length).toBe(0);
+    expect(el.querySelector('[data-testid="m-login-error"]')!.textContent).toContain('pas un compte commerçant');
+  }));
+
+  it('identifiants faux : message clair', fakeAsync(() => {
+    api.loginError = 'INVALID_CREDENTIALS';
+    login();
+    expect(el.querySelector('[data-testid="m-login-error"]')!.textContent).toContain('incorrect');
+  }));
+
+  it('session expirée (401) : retour à la connexion', fakeAsync(() => {
+    api.listError = 'UNAUTHORIZED';
+    login();
+    expect(el.querySelector('[data-testid="m-login"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="m-login-error"]')!.textContent).toContain('Session expirée');
+  }));
+});

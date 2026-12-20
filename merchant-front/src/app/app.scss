@@ -30,6 +30,9 @@
 
 .nav-right { margin-left: auto; display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
 
+.nav-link { color: #d9daec; text-decoration: none; font-weight: 500; font-size: 0.95rem; }
+.nav-link:hover, .nav-link.active { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+
 .cart {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
   width: 44px; height: 44px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: #fff;
