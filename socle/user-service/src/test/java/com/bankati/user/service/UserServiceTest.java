@@ -75,6 +75,30 @@ class UserServiceTest {
     }
 
     @Test
+    void admin_can_create_a_merchant() {
+        when(passwordGenerator.generate()).thenReturn("Temp1234abcd");
+        when(passwordEncoder.encode(any())).thenReturn("hashed");
+
+        CreatedUserResponse response = userService.createUser(request("0655555555", Role.MERCHANT), admin);
+
+        assertThat(response.user().role()).isEqualTo(Role.MERCHANT);
+    }
+
+    @Test
+    void agent_cannot_create_a_merchant() {
+        assertThatThrownBy(() -> userService.createUser(request("0677777777", Role.MERCHANT), agent))
+                .isInstanceOf(ForbiddenOperationException.class);
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void client_cannot_create_a_merchant() {
+        assertThatThrownBy(() -> userService.createUser(request("0688888888", Role.MERCHANT), client))
+                .isInstanceOf(ForbiddenOperationException.class);
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
     void agent_cannot_create_an_admin() {
         assertThatThrownBy(() -> userService.createUser(request("0633333333", Role.ADMIN), agent))
                 .isInstanceOf(ForbiddenOperationException.class);

@@ -1,0 +1,36 @@
+import { DeclineCode, TransactionStatus } from './payment.models';
+
+/** CFL-57 : transaction telle que l'espace commerçant l'affiche (montant en centimes, carte masquée). */
+export interface MerchantTransaction {
+  transactionId: string;
+  orderReference: string;
+  amountCents: number;
+  currency: string;
+  maskedPan: string;
+  status: TransactionStatus;
+  refusalCode: DeclineCode | null;
+  createdAt: string; // ISO 8601 UTC
+}
+
+export interface TransactionPage {
+  content: MerchantTransaction[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface TransactionFilters {
+  status: TransactionStatus | null;
+  from: string | null; // AAAA-MM-JJ (UTC, inclus)
+  to: string | null;
+}
+
+export interface LoginResult {
+  token: string;
+  role: string;
+  passwordChangeRequired: boolean;
+}
+
+/** Erreurs distinguées par l'écran : session expirée, accès refusé, identifiants faux, réseau. */
+export type MerchantApiError = 'UNAUTHORIZED' | 'FORBIDDEN' | 'INVALID_CREDENTIALS' | 'NETWORK';

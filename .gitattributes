@@ -1,0 +1,2 @@
+# Scripts exécutés sur la VM Linux : toujours en fins de ligne LF, même depuis Windows
+*.sh text eol=lf

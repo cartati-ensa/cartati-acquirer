@@ -49,6 +49,21 @@ trois équipes. À chaque build de `main`, Jenkins pousse les images sur GHCR pu
 `/opt/cartati/deploy/deploy.sh acquirer <tag>`. Boutique et API : https://cartati-ensa.duckdns.org/ et `/api/`.
 Détails, vérification et retour arrière : [deploy/README.md](deploy/README.md).
 
+## Espace commerçant (CFL-57)
+`https://cartati-ensa.duckdns.org/commercant` : un utilisateur du socle au rôle **MERCHANT** (créé par un
+ADMIN) voit les transactions de **son** commerçant, paginées, filtrables par statut et par dates (UTC),
+cartes masquées.
+
+| Méthode | Chemin | Accès |
+|---|---|---|
+| `GET` | `/api/transactions?status=&from=AAAA-MM-JJ&to=AAAA-MM-JJ&page=0&size=20` | JWT MERCHANT (taille max 100) |
+| `PUT` | `/api/merchants/{merchantId}/users/{userId}` | JWT ADMIN : rattache un utilisateur MERCHANT à un commerçant |
+
+L'identité vient des en-têtes `X-User-Id` / `X-User-Role` injectés par la Gateway à partir du JWT vérifié
+(jamais du client). Au démarrage, user-service aligne la contrainte `users_role_check` de PostgreSQL sur
+l'enum `Role` (sinon une base créée avant MERCHANT refuserait les commerçants). Commerçant de démo :
+`bash deploy/seed-merchant.sh` sur la VM.
+
 ## Démonstration (Sprint 1)
 Architecture A → B → C et parcours complet (paiement, OTP, refus), avec les tickets couverts :
 [docs/demo.md](docs/demo.md).
