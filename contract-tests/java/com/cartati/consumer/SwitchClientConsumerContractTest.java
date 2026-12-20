@@ -81,6 +81,8 @@ class SwitchClientConsumerContractTest {
     private static final String APPROVED_ID = "3f6c1a52-8e4b-4d1f-9a7e-2b5c6d7e8f90";
     private static final String DECLINED_ID = "5c2e9b74-1a3d-4f6b-8e2c-9d7a4b1f0c3e";
     private static final String OTP_PENDING_ID = "7a1d9c3e-0b2f-4e6a-8d5c-1f2e3a4b5c6d";
+    // CFL-70 : capture (stub capture_captured.yml du switch).
+    private static final String CAPTURED_ID = "9b8e7d6c-5a4b-4c3d-8e2f-1a0b9c8d7e6f";
 
     @Autowired
     private StubFinder stubFinder;
@@ -113,7 +115,7 @@ class SwitchClientConsumerContractTest {
                 REQUESTED_AT);
     }
 
-    /** Verifications communes aux trois scenarios : enveloppe de reponse conservee a l'identique. */
+    /** Verifications communes aux scenarios : enveloppe de reponse conservee a l'identique. */
     private static void assertCommon(SwitchResponse response, String transactionId) {
         assertThat(response).isNotNull();
         assertThat(response.transactionId()).isEqualTo(transactionId);
@@ -122,7 +124,7 @@ class SwitchClientConsumerContractTest {
         assertThat(response.maskedPan()).isEqualTo(MASKED_PAN);
         // Deserialisation de la date ISO-8601 UTC en Instant (egalite de valeur).
         assertThat(response.respondedAt()).isEqualTo(RESPONDED_AT);
-        // message est absent des trois stubs -> doit rester null (pas de valeur inventee).
+        // message est absent des stubs -> doit rester null (pas de valeur inventee).
         assertThat(response.message()).isNull();
     }
 
@@ -162,6 +164,21 @@ class SwitchClientConsumerContractTest {
         assertThat(response.otpRequired()).isTrue();
         assertThat(response.otpExpiresAt()).isEqualTo(Instant.parse("2026-12-14T10:20:31Z"));
         assertThat(response.authorizationCode()).isNull();
+        assertThat(response.declineCode()).isNull();
+    }
+
+    /**
+     * Scenario 4 (CFL-70) : capture totale. Le vrai {@link SwitchClient#capture} envoie le chemin,
+     * l'en-tete X-Transaction-Id et le corps {"amount": centimes} exacts attendus par le stub ; la
+     * reponse CAPTUREE conserve montant, devise, PAN masque et horodatage.
+     */
+    @Test
+    void capture_totale_est_correctement_deserialisee() {
+        SwitchResponse response = switchClient.capture(CAPTURED_ID, AMOUNT);
+
+        assertCommon(response, CAPTURED_ID);
+        assertThat(response.status()).isEqualTo("CAPTUREE");
+        assertThat(response.otpRequired()).isFalse();
         assertThat(response.declineCode()).isNull();
     }
 
