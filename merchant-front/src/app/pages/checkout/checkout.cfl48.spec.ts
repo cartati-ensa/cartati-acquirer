@@ -25,8 +25,15 @@ class ScriptablePaymentApi extends PaymentApi {
   statusValue!: PaymentResult; // état courant renvoyé par status()
   statusErrorOnce = false;
   submitCalls = 0;
+  payRequests: PaymentRequest[] = [];
+  payError = false;
 
-  pay(_request: PaymentRequest): Observable<PaymentResult> {
+  pay(request: PaymentRequest): Observable<PaymentResult> {
+    this.payRequests.push(request);
+    if (this.payError) {
+      this.payError = false;
+      return throwError(() => new Error('réseau indisponible'));
+    }
     return of(this.payResult);
   }
   submitOtp(_transactionId: string, _otp: string): Observable<PaymentResult> {
@@ -108,6 +115,39 @@ describe('Checkout — robustesse OTP (CFL-48)', () => {
     tick();
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="tx-ref"]')?.textContent?.trim()).toBe('tx-1');
+    discardPeriodicTasks();
+  }));
+
+  it('autre carte après un refus définitif : nouvelle référence de commande, le paiement repart', fakeAsync(() => {
+    api.payResult = result({ status: 'REFUSEE', declineCode: 'SOLDE_INSUFFISANT' });
+    pay();
+    tick();
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('[data-testid="retry"]')!.click();
+    fixture.detectChanges();
+
+    api.payResult = result({ status: 'AUTORISEE', authorizationCode: 'A1' });
+    pay();
+    tick();
+    fixture.detectChanges();
+
+    expect(api.payRequests.length).toBe(2);
+    expect(api.payRequests[1].orderReference).not.toBe(api.payRequests[0].orderReference);
+    expect(el.querySelector('[data-testid="result-ok"]')).not.toBeNull();
+    discardPeriodicTasks();
+  }));
+
+  it('nouvel essai sans réponse du serveur : même référence de commande (jamais de double débit)', fakeAsync(() => {
+    api.payError = true;
+    pay();
+    tick();
+    fixture.detectChanges();
+    api.payResult = result({ status: 'AUTORISEE', authorizationCode: 'A1' });
+    pay();
+    tick();
+
+    expect(api.payRequests.length).toBe(2);
+    expect(api.payRequests[1].orderReference).toBe(api.payRequests[0].orderReference);
     discardPeriodicTasks();
   }));
 
