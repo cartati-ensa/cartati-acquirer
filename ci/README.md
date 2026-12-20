@@ -45,7 +45,8 @@ Outil : Spring Cloud Contract 4.1.4.
    Le dépôt courant suit son checkout SCM (il n'est **pas** figé sur son SHA d'amorçage) ; son HEAD
    réel est enregistré. Les compagnons sont clonés (HTTPS public) puis `checkout` sur leurs **SHA
    d'amorçage complets**, passés explicitement :
-   `C=7b1911b…`, `B=fc99b82…`, `A=a14d660…`.
+   `C=7b1911b…`, `B=543e9fb…`, `A=a14d660…` (dans ce dépôt ; `B` avancé pour CFL-70 afin que le
+   test consommateur trouve le stub de capture — chaque dépôt fige ses compagnons dans son Jenkinsfile).
    Une **référence manquante ou invalide fait échouer l'étape** — **aucun fallback** silencieux vers
    `main`, `latest`, `+`, un cache ou une autre branche.
 3. **Dépôt Maven vide propre au run** (`CFL25_WORK/m2`), partagé par les trois étapes de **ce** run.
