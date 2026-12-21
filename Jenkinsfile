@@ -10,6 +10,7 @@ pipeline {
     agent any
     options {
         disableConcurrentBuilds()   // VM partagée : un build à la fois par branche
+        buildDiscarder(logRotator(numToKeepStr: '10', artifactNumToKeepStr: '5'))   // limite l'historique sur le disque de la VM
         timestamps()
     }
     environment {
@@ -142,5 +143,16 @@ pipeline {
             }
         }
     }
-    post { always { sh 'docker image prune -f || true' } }
+    // Disque de la VM : les runs de la chaîne de contrats gardent ~2 Go chacun (dépôt Maven propre au
+    // run + clones). La preuve est déjà archivée par Jenkins : on vide l'espace de travail du run,
+    // puis les images sans étiquette et le cache de build de plus de 48 h.
+    post {
+        always {
+            sh '''
+              rm -rf "$WORKSPACE/cfl25-ci-work" "$WORKSPACE/cfl25-ci-evidence"
+              docker image prune -f || true
+              docker builder prune -f --filter until=48h || true
+            '''
+        }
+    }
 }
