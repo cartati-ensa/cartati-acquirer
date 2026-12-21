@@ -1,0 +1,126 @@
+# Exécuté une seule fois, quand le volume est vide : une base et un utilisateur par service.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+data:
+  init.sh: |
+    #!/bin/bash
+    set -euo pipefail
+    creer() {   # $1 = utilisateur, $2 = base, $3 = mot de passe
+      psql -v ON_ERROR_STOP=1 -U postgres -v u="$1" -v d="$2" -v p="$3" <<'SQL'
+    CREATE ROLE :"u" LOGIN PASSWORD :'p';
+    CREATE DATABASE :"d" OWNER :"u";
+    REVOKE CONNECT ON DATABASE :"d" FROM PUBLIC;
+    SQL
+    }
+    creer cardflow         bankati_users    "$CARDFLOW_PASSWORD"
+    creer cartati_merchant cartati_merchant "$MERCHANT_PASSWORD"
+    creer cartati_switch   cartati_switch   "$SWITCH_PASSWORD"
+    creer cartati_issuer   cartati_issuer   "$ISSUER_PASSWORD"
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  labels:
+    app: postgres
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: postgres:16
+          ports:
+            - name: pg
+              containerPort: 5432
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: CARDFLOW_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cartati-secrets
+                  key: USER_DB_PASSWORD
+            - name: MERCHANT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cartati-secrets
+                  key: MERCHANT_DB_PASSWORD
+            - name: SWITCH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cartati-secrets
+                  key: SWITCH_DB_PASSWORD
+            - name: ISSUER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cartati-secrets
+                  key: ISSUER_DB_PASSWORD
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cartati-secrets
+                  key: POSTGRES_PASSWORD
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+          # -h 127.0.0.1 : pendant l'initialisation Postgres n'écoute que sur son socket, le pod n'est donc
+          # déclaré prêt qu'une fois toutes les bases créées
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+      volumes:
+        - name: init
+          configMap:
+            name: postgres-init
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 5Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  clusterIP: None
+  selector:
+    app: postgres
+  ports:
+    - port: 5432
+      targetPort: pg
