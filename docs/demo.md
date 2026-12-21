@@ -75,3 +75,59 @@ le saisit dans la boutique, et l'émetteur autorise ou refuse. Tout le parcours 
   en refus « banque indisponible » au bout de 60 s (aucun débit).
 - **Aucun paiement dans `/porteur/`** : le porteur doit être propriétaire du compte de la carte (cartes créées
   par le script) et son mot de passe provisoire doit avoir été changé (le script le fait).
+
+
+## CFL-71 — scénarios d'intégration
+
+État au 20 décembre 2026 : **préparation uniquement; aucune exécution CFL-71 sur la VM prouvée par cette section**. Le guide Sprint 1 ci-dessus est conservé. La [matrice des treize scénarios](cfl71-scenarios.md) précise les préconditions, HTTP/statuts/codes, preuves, dépendances et remise en état.
+
+Le runner `deploy/cfl71.py` utilise Python 3 standard et les outils curl/Docker déjà employés par les scripts de démonstration. Il ne déclenche aucune panne, ne change aucune configuration et ne provisionne pas de données. Le mode explicite `--execute` crée/capture des paiements de test; son exécution sur l'environnement commun exige un créneau coordonné et des fixtures réservées.
+
+### Préparation hors ligne
+
+Depuis la racine de ce dépôt, une commande produit la liste des treize cas et un dossier de résultats **sans aucun appel réseau** :
+
+```bash
+python3 deploy/cfl71.py
+```
+
+Le code de sortie est **2**, car aucun scénario réel n'est validé. Les fichiers `results.md` et `results.json` sont créés dans un nouveau dossier sous `~/cartati-cfl71-results/`. L'option `--output /chemin/nouveau-dossier` permet de choisir un dossier; un dossier existant n'est jamais écrasé.
+
+Pour les tests du runner avec transport en mémoire (sans VM/API réelle) :
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy -p test_cfl71.py -v
+```
+
+### Préparer le créneau de démonstration
+
+1. Confirmer les versions réellement déployées de A, B et C, puis la santé des services, avec les responsables. Les SHA `preparedAgainst` du rapport décrivent le code lu pour préparer le script; ils ne prouvent pas le déploiement.
+2. Préparer une copie privée de `deploy/cfl71.example.json` hors du dépôt, par exemple `~/.config/cartati/cfl71.json`, protégée par `chmod 600`. Remplir les connexions existantes ADMIN/AGENT, CLIENT et MERCHANT, le vrai merchantId et les fixtures décrites dans la matrice. Ne pas recopier de données de cartes dans Git, Jira ou les résultats. Aucun accès au fichier privé des cartes n'est requis pendant la préparation du code.
+3. Réserver l'usage des comptes/cartes pendant le passage et confirmer le rattachement MERCHANT. Vérifier fonds et plafonds. Les cas accepté et doublon capturent chacun leur montant: ces deux débits de test et leurs effets sur les plafonds sont conservés.
+4. Vérifier la configuration hors ligne :
+
+```bash
+python3 deploy/cfl71.py --config ~/.config/cartati/cfl71.json --check-config
+```
+
+Cette commande vérifie uniquement le fichier et les déclarations de fixtures. Son succès ne valide aucun scénario. Les fixtures manquantes restent signalées.
+
+### Commande de démonstration — à lancer lors du créneau coordonné
+
+```bash
+python3 deploy/cfl71.py --config ~/.config/cartati/cfl71.json --execute
+```
+
+Chaque cas consigne attendu/obtenu, HTTP, transactionId lorsqu'il a été reçu, états A/C et variations du solde/de la réservation. Le script s'arrête au premier écart d'exécution et n'effectue aucun nouvel essai automatique d'un POST. Les étapes déjà reçues restent enregistrées; retrouver toute création incertaine à partir de son orderReference avant de reprendre.
+
+| Code de sortie de la démonstration | Signification |
+|---|---|
+| 0 | Les treize scénarios obligatoires ont réellement réussi |
+| 1 | Un écart, une interruption ou une erreur de préparation/transport empêche la validation |
+| 2 | Aucun échec constaté, mais au moins un scénario bloqué ou non exécuté |
+
+### Résultats et dépendances restantes
+
+À ce jalon, **aucun résultat VM n'est renseigné**. Huit parcours sont préparés sous réserve des fixtures; cinq restent bloqués: banque indisponible et timeout/reversal (CFL-41/CFL-49), remboursements total/partiel par l'acquéreur (CFL-58), réconciliation (CFL-61/CFL-62). Le runner ne simule pas leur réussite et n'appelle pas directement C pour masquer une route manquante chez A.
+
+Après une vraie exécution, reporter ici: date UTC, versions/images déployées vérifiées, références des résultats relus, résultats des treize cas, anomalies et actions correctives, puis contrôle des soldes/réservations résiduels. Ne déclarer CFL-71 validé qu'après la couverture complète et la revue requise.

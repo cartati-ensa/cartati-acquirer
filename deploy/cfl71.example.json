@@ -1,0 +1,34 @@
+{
+  "gatewayUrl": "http://127.0.0.1:8080",
+  "issuerUrl": "http://cartati-issuer:8085",
+  "issuerTransport": "docker-curl",
+  "dockerNetwork": "cartati_cartati-network",
+  "merchantId": "A-RENSEIGNER",
+  "exclusiveUseConfirmed": false,
+  "merchantBindingConfirmed": false,
+  "credentials": {
+    "staff": {"phoneNumber": "", "password": ""},
+    "client": {"phoneNumber": "", "password": ""},
+    "merchant": {"phoneNumber": "", "password": ""}
+  },
+  "fixtures": {
+    "accepted": null,
+    "insufficient_funds": null,
+    "blocked_card": null,
+    "expired_card": null,
+    "limit_exceeded": null,
+    "invalid_otp": null,
+    "fraud": null,
+    "duplicate": null
+  },
+  "fixtureTemplate": {
+    "cardNumber": "A_RENSEIGNER_DANS_LA_COPIE_PRIVEE",
+    "expiryMonth": 12,
+    "expiryYear": 2099,
+    "cvv": "A_RENSEIGNER_DANS_LA_COPIE_PRIVEE",
+    "accountNumber": "A-RENSEIGNER",
+    "cardState": "ACTIVE",
+    "amountCents": 1000,
+    "dailyLimitCents": null
+  }
+}
