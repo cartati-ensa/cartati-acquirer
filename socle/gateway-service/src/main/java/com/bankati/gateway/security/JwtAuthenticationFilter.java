@@ -26,6 +26,7 @@ import java.nio.charset.StandardCharsets;
  * 4. Injecte X-User-Id et X-User-Role extraits du token vérifié.
  * 5. Rejette avec 401 si token absent, invalide ou expiré.
  * 6. Rejette avec 403 si token mustChangePassword=true et route != /api/auth/change-password.
+ * 7. Rejette avec 401 si le compte a été bloqué depuis l'émission du token (CFL-19).
  */
 @Component
 public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
@@ -38,9 +39,11 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     private static final String CHANGE_PASSWORD_PATH = "/api/auth/change-password";
 
     private final JwtGatewayProperties properties;
+    private final AccountStatusClient accountStatus;
 
-    public JwtAuthenticationFilter(JwtGatewayProperties properties) {
+    public JwtAuthenticationFilter(JwtGatewayProperties properties, AccountStatusClient accountStatus) {
         this.properties = properties;
+        this.accountStatus = accountStatus;
     }
 
     @Override
@@ -96,7 +99,20 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                 .header(USER_ROLE_HEADER, claims.get("role", String.class))
                 .build();
 
-        return chain.filter(exchange.mutate().request(enriched).build());
+        ServerWebExchange authenticated = exchange.mutate().request(enriched).build();
+
+        // Étape 6 : compte bloqué depuis la connexion. user-service le vérifie lui-même pour ses propres routes.
+        if (path.startsWith("/api/auth/") || path.equals("/api/users") || path.startsWith("/api/users/")) {
+            return chain.filter(authenticated);
+        }
+        return accountStatus.isActive(claims.getSubject()).flatMap(active -> {
+            if (active) {
+                return chain.filter(authenticated);
+            }
+            // 401 : le jeton ne vaut plus rien, les applications ramènent à la connexion
+            authenticated.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+            return authenticated.getResponse().setComplete();
+        });
     }
 
     @Override
