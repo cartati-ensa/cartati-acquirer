@@ -12,6 +12,15 @@ export interface MerchantTransaction {
   createdAt: string; // ISO 8601 UTC
 }
 
+/** CFL-37 : paiement au terminal. Carte présente : ni CVV ni code. */
+export interface TerminalPayment {
+  orderReference: string; // clé d'idempotence : la même tant que l'issue est inconnue
+  amountCents: number;
+  cardNumber: string;
+  expiryMonth: number;
+  expiryYear: number;
+}
+
 export interface TransactionPage {
   content: MerchantTransaction[];
   page: number;

@@ -42,6 +42,13 @@ public class TransactionService {
      */
     static final Duration UNKNOWN_AT_ISSUER_GRACE = Duration.ofSeconds(60);
 
+    /** Où le client paie : canal et terminal du contrat A→B. */
+    private record SalesPoint(String channel, String terminalId) {
+    }
+
+    private static final SalesPoint ONLINE = new SalesPoint("ECOMMERCE", "WEB-01");
+    private static final SalesPoint TERMINAL = new SalesPoint("POS", "TPE-01");
+
     private final TransactionRepository repository;
     private final SwitchClient switchClient;
     private Clock clock = Clock.systemUTC();
@@ -64,6 +71,18 @@ public class TransactionService {
      * Pas de @Transactional : chaque appel repository a sa propre transaction courte.
      */
     public TransactionResponse create(CreateTransactionRequest req) {
+        return create(req, ONLINE);
+    }
+
+    /**
+     * CFL-37 : même paiement, mais carte présente au terminal (canal POS). Appelé seulement pour un commerçant
+     * authentifié (MerchantSpaceService) : la banque ne demande ni CVV ni code sur ce canal.
+     */
+    public TransactionResponse createAtTerminal(CreateTransactionRequest req) {
+        return create(req, TERMINAL);
+    }
+
+    private TransactionResponse create(CreateTransactionRequest req, SalesPoint point) {
         String maskedPan = PanMasker.mask(req.cardNumber());
 
         Optional<Transaction> existing =
@@ -91,7 +110,7 @@ public class TransactionService {
         }
 
         // Appel switch hors @Transactional ; la décision est appliquée sur une relecture fraîche.
-        Transaction decided = callSwitch(t, req);
+        Transaction decided = callSwitch(t, req, point);
 
         return TransactionResponse.from(decided);
     }
@@ -234,17 +253,17 @@ public class TransactionService {
      * Appel au switch (hors transaction Spring).
      * Timeout ou erreur réseau : la transaction reste EN_ATTENTE, jamais AUTORISEE par défaut.
      */
-    Transaction callSwitch(Transaction t, CreateTransactionRequest req) {
+    private Transaction callSwitch(Transaction t, CreateTransactionRequest req, SalesPoint point) {
         SwitchRequest switchReq = new SwitchRequest(
                 t.getTransactionId(),
                 t.getAmountCents(),
                 t.getCurrency(),
-                "ECOMMERCE",
+                point.channel(),
                 new SwitchRequest.CardData(
                         req.cardNumber().replaceAll("\\s", ""),
                         req.expiryMonth(), req.expiryYear(), req.cvv()),
                 new SwitchRequest.MerchantData(
-                        t.getMerchantId(), "", "WEB-01", null, "MA"),
+                        t.getMerchantId(), "", point.terminalId(), null, "MA"),
                 Instant.now());
 
         MDC.put("transactionId", t.getTransactionId());

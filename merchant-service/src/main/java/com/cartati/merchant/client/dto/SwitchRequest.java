@@ -1,5 +1,6 @@
 package com.cartati.merchant.client.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 
 /**
@@ -16,6 +17,8 @@ public record SwitchRequest(
         MerchantData merchant,
         Instant requestedAt) {
 
+    /** CVV absent du message au terminal (facultatif pour POS dans le contrat). */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record CardData(
             String pan,
             int expiryMonth,

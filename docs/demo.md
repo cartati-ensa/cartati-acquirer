@@ -72,6 +72,8 @@ le saisit dans la boutique, et l'émetteur autorise ou refuse. Tout le parcours 
 | 18 | Filtrer par statut « Refusée », puis par dates ; changer de page | Seules les transactions correspondantes ; pagination | CFL-57 |
 | 19 | `/commercant` avec le porteur de démo (rôle CLIENT) | « Ce compte n'est pas un compte commerçant » | CFL-57 |
 | 20 | `/commercant` : « Capturer » sur une transaction acceptée | Passe à « Capturée » ; plus de bouton ; un 2e clic est impossible | CFL-70, CFL-69, CFL-50 |
+| 21 | Espace commerçant, onglet **Terminal** : taper un montant, insérer la carte Normal | Accepté tout de suite, sans CVV ni code ; ticket imprimé, puis « Encaisser » | CFL-37 |
+| 22 | Même terminal, même carte avec une **date passée** (ex. 01/26) | Refusé par la banque, aucun montant débité | CFL-37, CFL-23 |
 
 ## Si quelque chose ne va pas
 

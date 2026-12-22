@@ -6,7 +6,7 @@ import { PaymentApi } from './payment-api';
 import { DeclineCode, PaymentRequest, PaymentResult, TransactionStatus } from './payment.models';
 
 /** Réponse de merchant-service (TransactionResponse de CFL-34, enrichie par CFL-35). */
-interface TransactionResponseDto {
+export interface TransactionResponseDto {
   transactionId: string;
   status: TransactionStatus;
   refusalCode?: DeclineCode | null;
@@ -43,7 +43,7 @@ export class HttpPaymentApi extends PaymentApi {
   }
 }
 
-function toResult(dto: TransactionResponseDto): PaymentResult {
+export function toResult(dto: TransactionResponseDto): PaymentResult {
   return {
     transactionId: dto.transactionId,
     status: dto.status,
