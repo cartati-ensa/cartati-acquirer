@@ -8,6 +8,7 @@ export const environment = {
   apiBaseUrl: '/api',
   merchantId: 'M-0001',
   merchantName: 'Souk du Mellah',
+  bankUrl: null as string | null, // pas d'application bancaire en mode démo
   httpTimeoutMs: 10_000, // contrat A → B : 8 s côté merchant-service, marge pour le front
   pendingPollIntervalMs: 2_000,
   pendingPollMaxAttempts: 5,

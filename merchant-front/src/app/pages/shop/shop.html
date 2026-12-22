@@ -1,52 +1,63 @@
-<section class="intro">
-  <h1>Artisanat et produits du terroir, livrés partout au Maroc</h1>
-  <p class="lede">Choisissez vos articles, puis payez par carte bancaire. Votre banque confirme le paiement, parfois avec un code reçu sur votre téléphone.</p>
+<section class="hero">
+  <div class="hero-in">
+    <div class="hero-text">
+      <h1>Artisanat et produits du terroir, livrés partout au Maroc</h1>
+      <p>Choisissez, payez par carte, confirmez avec votre banque.</p>
+    </div>
+    <div class="stars" aria-hidden="true">
+      <app-product-art productId="P10" />
+      <app-product-art productId="P3" />
+      <app-product-art productId="P12" />
+    </div>
+  </div>
 </section>
 
-<div class="layout">
+<div class="tools" role="search">
+  <label class="search">
+    <app-icon name="search" />
+    <span class="visually-hidden">Rechercher un produit</span>
+    <input type="search" placeholder="Rechercher un produit" [value]="query()" (input)="onSearch($event)" data-testid="search" />
+  </label>
+  <div class="chips" role="group" aria-label="Catégories">
+    <button type="button" [attr.aria-pressed]="category() === null" (click)="category.set(null)">
+      <app-icon name="store" /> Tout
+    </button>
+    @for (c of categories; track c.id) {
+      <button type="button" [attr.aria-pressed]="category() === c.id" (click)="category.set(c.id)" [attr.data-testid]="'cat-' + c.id">
+        <app-icon [name]="c.icon" /> {{ c.label }}
+      </button>
+    }
+  </div>
+</div>
+
+<p class="visually-hidden" role="status">{{ products().length }} produit(s)</p>
+@if (products().length === 0) {
+  <div class="none" data-testid="no-result">
+    <p>Aucun produit ne correspond à cette recherche.</p>
+    <button type="button" class="btn btn-secondary" (click)="reset()">Voir tous les produits</button>
+  </div>
+} @else {
   <section class="catalog" aria-label="Produits">
-    @for (product of products; track product.id) {
+    @for (product of products(); track product.id) {
       <article class="product">
         <app-product-art [productId]="product.id" [label]="product.name" />
-        <div class="product-body">
+        <div class="body">
           <h2>{{ product.name }}</h2>
           <p class="muted">{{ product.description }}</p>
-          <div class="product-foot">
+          <div class="foot">
             <span class="amount price">{{ formatMad(product.priceCents) }}</span>
-            <button type="button" class="btn btn-small" (click)="add(product)" [attr.data-testid]="'add-' + product.id">
-              Ajouter au panier
-            </button>
+            @if (cart.quantityOf(product.id); as quantity) {
+              <app-quantity [productId]="product.id" [name]="product.name" [value]="quantity"
+                            (change)="cart.setQuantity(product, $event)" />
+            } @else {
+              <button type="button" class="btn add" (click)="cart.add(product)"
+                      [attr.aria-label]="'Ajouter ' + product.name + ' au panier'" [attr.data-testid]="'add-' + product.id">
+                <app-icon name="plus" /> Ajouter
+              </button>
+            }
           </div>
         </div>
       </article>
     }
   </section>
-
-  <aside class="basket" aria-labelledby="basket-title">
-    <h2 id="basket-title">Votre panier</h2>
-    @if (cart.items().length === 0) {
-      <p class="muted empty">Votre panier est vide. Ajoutez un article pour commander.</p>
-    } @else {
-      <ul class="lines">
-        @for (line of cart.items(); track line.product.id) {
-          <li>
-            <div class="line-name">
-              <span>{{ line.product.name }}</span>
-              <span class="muted qty">{{ line.quantity }} × {{ formatMad(line.product.priceCents) }}</span>
-            </div>
-            <div class="line-actions">
-              <span class="amount">{{ formatMad(line.product.priceCents * line.quantity) }}</span>
-              <button type="button" class="qty-btn" (click)="cart.remove(line.product.id)"
-                      [attr.aria-label]="'Retirer un ' + line.product.name">−</button>
-            </div>
-          </li>
-        }
-      </ul>
-      <div class="total">
-        <span>Total</span>
-        <strong class="amount" data-testid="cart-total">{{ formatMad(cart.totalCents()) }}</strong>
-      </div>
-      <a class="btn btn-block" routerLink="/paiement" data-testid="checkout">Passer au paiement</a>
-    }
-  </aside>
-</div>
+}

@@ -1,6 +1,21 @@
-<a routerLink="/" class="back">Continuer mes achats</a>
+<a routerLink="/" class="back"><app-icon name="back" /> Continuer mes achats</a>
 <h1>Paiement</h1>
 
+<ol class="stages" aria-label="Étapes de la commande">
+  @for (label of ['Panier', 'Paiement', 'Confirmation']; track label; let i = $index) {
+    <li [class.done]="i < stage()" [class.current]="i === stage()" [attr.aria-current]="i === stage() ? 'step' : null">
+      <span class="dot">@if (i < stage()) { <app-icon name="check" /> } @else { {{ i + 1 }} }</span>{{ label }}
+    </li>
+  }
+</ol>
+
+@if (step() === 'form' && lines().length === 0) {
+  <div class="nothing" data-testid="empty-checkout">
+    <app-icon name="bag" />
+    <p>Votre panier est vide.</p>
+    <a routerLink="/" class="btn">Choisir des articles</a>
+  </div>
+} @else {
 <div class="checkout">
   <section class="pay-panel" aria-label="Paiement par carte">
     @switch (step()) {
@@ -16,7 +31,15 @@
         </div>
 
         @if (technicalError()) {
-          <p class="notice notice-pending" role="alert">{{ technicalError() }}</p>
+          <div class="notice notice-pending" role="alert" data-testid="technical-error">
+            <p>{{ technicalError() }}</p>
+            @if (attempt()) {
+              <p>
+                <button type="button" class="link-button" (click)="startOver()" data-testid="start-over">Ouvrir une nouvelle commande</button>
+                (vérifiez d’abord les opérations de votre carte)
+              </p>
+            }
+          </div>
         }
 
         <form [formGroup]="form" (ngSubmit)="pay()" autocomplete="on" novalidate class="card-form">
@@ -46,8 +69,8 @@
               }
             </label>
           </div>
-          <button type="submit" class="btn btn-block pay-btn" [disabled]="cart.totalCents() === 0" data-testid="pay">
-            Payer {{ formatMad(cart.totalCents()) }}
+          <button type="submit" class="btn btn-block pay-btn" [disabled]="amountCents() === 0" data-testid="pay">
+            <app-icon name="lock" /> Payer {{ formatMad(amountCents()) }}
           </button>
           <p class="muted secure">Le numéro de carte et le CVV sont transmis à votre banque et ne sont jamais enregistrés par la boutique.</p>
         </form>
@@ -80,10 +103,18 @@
         <form [formGroup]="otpForm" (ngSubmit)="sendOtp()" class="otp" novalidate>
           <h2>Confirmez le paiement</h2>
           <p class="muted">Votre banque vous a envoyé un code à 6 chiffres. Saisissez-le pour valider {{ formatMad(result()?.amountCents ?? 0) }}.</p>
-          <p class="reference">
-            Référence du paiement (à saisir dans l’application de votre banque si elle vous la demande) :
-            <code data-testid="tx-ref">{{ result()?.transactionId }}</code>
-          </p>
+          @if (otpRemaining(); as seconds) {
+            <p class="timer" [class.soon]="seconds <= 60" data-testid="otp-timer">
+              <app-icon name="clock" /> Code valable encore <strong class="amount">{{ countdown(seconds) }}</strong>
+            </p>
+          } @else if (otpRemaining() === 0) {
+            <p class="timer soon" data-testid="otp-timer"><app-icon name="clock" /> Le code a expiré, nous interrogeons votre banque.</p>
+          }
+          @if (bankUrl) {
+            <a class="btn btn-secondary" [href]="bankUrl" target="_blank" rel="noopener" data-testid="open-bank">
+              <app-icon name="bank" /> Ouvrir ma banque <app-icon name="external" />
+            </a>
+          }
           @if (otpError()) {
             <p class="notice notice-error" role="alert">{{ otpError() }}</p>
           }
@@ -93,26 +124,49 @@
                    class="otp-input" data-testid="otp" />
           </label>
           <button type="submit" class="btn btn-block" data-testid="send-otp">Confirmer le paiement</button>
+          <p class="reference">
+            Référence du paiement, si votre banque vous la demande :
+            <span><code data-testid="tx-ref">{{ result()?.transactionId }}</code>
+            <button type="button" class="link-button" (click)="copyReference()">{{ copied() ? 'Copiée' : 'Copier' }}</button></span>
+          </p>
         </form>
       }
 
       @case ('result') {
         @if (result(); as res) {
+          @if (paid()) {
+            <div class="receipt" role="status" data-testid="result-ok">
+              <div class="seal" aria-hidden="true"><app-icon name="check" /></div>
+              <h2>Paiement accepté</h2>
+              <p class="paid amount">{{ formatMad(res.amountCents) }}</p>
+              <p class="muted">Carte {{ displayCard() }}</p>
+              <ul class="lines">
+                @for (line of paidLines(); track line.product.id) {
+                  <li>
+                    <span>{{ line.quantity }} × {{ line.product.name }}</span>
+                    <span class="amount">{{ formatMad(line.product.priceCents * line.quantity) }}</span>
+                  </li>
+                }
+              </ul>
+              <dl>
+                <dt>Autorisation</dt><dd>{{ res.authorizationCode }}</dd>
+                <dt>Transaction</dt><dd>{{ res.transactionId }}</dd>
+              </dl>
+            </div>
+            <div class="result-actions">
+              <button type="button" class="btn" (click)="newOrder()">Nouvelle commande</button>
+              <a routerLink="/commandes" class="btn btn-secondary"><app-icon name="receipt" /> Mes commandes</a>
+              <button type="button" class="btn btn-secondary" (click)="print()"><app-icon name="print" /> Imprimer</button>
+            </div>
+          } @else {
           @switch (res.status) {
-            @case ('AUTORISEE') {
-              <div class="notice notice-ok" role="status" data-testid="result-ok">
-                <h2>Paiement accepté</h2>
-                <p>{{ formatMad(res.amountCents) }} payés avec la carte {{ displayCard() }}.</p>
-                <p>Autorisation {{ res.authorizationCode }}, transaction {{ res.transactionId }}</p>
-              </div>
-              <div class="result-actions">
-                <button type="button" class="btn" (click)="newOrder()">Nouvelle commande</button>
-              </div>
-            }
             @case ('EN_ATTENTE') {
               <div class="notice notice-pending" role="status" data-testid="result-pending">
                 <h2>Paiement en attente</h2>
-                <p>Votre banque n’a pas encore répondu. Le paiement n’est pas confirmé et vous n’êtes pas débité tant qu’il reste en attente. Nous vérifions son état.</p>
+                <p>Votre banque n’a pas encore répondu. Le paiement n’est pas confirmé et vous n’êtes pas débité tant qu’il reste en attente. Vous pouvez actualiser cette page sans risque.</p>
+              </div>
+              <div class="result-actions">
+                <button type="button" class="btn btn-secondary" (click)="checkAgain()" data-testid="check-again"><app-icon name="refresh" /> Vérifier maintenant</button>
               </div>
             }
             @default {
@@ -126,21 +180,20 @@
               </div>
             }
           }
+          }
         }
       }
     }
   </section>
 
-  <!-- Après un paiement accepté, le panier est vide : le récapitulatif n'a plus rien à montrer -->
-  @if (step() !== 'result' || cart.items().length > 0) {
+  <!-- Après un paiement accepté, le reçu remplace le récapitulatif -->
+  @if (!paid()) {
     <aside class="summary" aria-labelledby="summary-title">
       <h2 id="summary-title">Récapitulatif</h2>
-      @if (cart.items().length === 0 && step() === 'form') {
-        <p class="muted">Votre panier est vide. <a routerLink="/">Choisir des articles</a></p>
-      }
       <ul class="lines">
-        @for (line of cart.items(); track line.product.id) {
+        @for (line of lines(); track line.product.id) {
           <li>
+            <app-product-art [productId]="line.product.id" />
             <span>{{ line.quantity }} × {{ line.product.name }}</span>
             <span class="amount">{{ formatMad(line.product.priceCents * line.quantity) }}</span>
           </li>
@@ -148,8 +201,12 @@
       </ul>
       <div class="total">
         <span>À payer</span>
-        <strong class="amount" data-testid="amount">{{ formatMad(cart.totalCents()) }}</strong>
+        <strong class="amount" data-testid="amount">{{ formatMad(amountCents()) }}</strong>
       </div>
+      @if (step() === 'form' && !attempt()) {
+        <button type="button" class="link-button edit" (click)="cart.open.set(true)">Modifier le panier</button>
+      }
     </aside>
   }
 </div>
+}

@@ -10,6 +10,8 @@ describe('Checkout', () => {
   let el: HTMLElement;
 
   beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
     TestBed.configureTestingModule({
       imports: [Checkout],
       providers: [provideRouter([]), { provide: PaymentApi, useValue: new MockPaymentApi(0) }],

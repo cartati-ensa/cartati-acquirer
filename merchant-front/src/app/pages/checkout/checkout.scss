@@ -1,5 +1,17 @@
-.back { display: inline-block; margin-bottom: 10px; font-weight: 500; }
-h1 { margin-bottom: 28px; }
+.back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 10px; font-weight: 500; text-decoration: none; }
+.back:hover { text-decoration: underline; }
+
+.stages { display: flex; gap: 12px; list-style: none; margin: 18px 0 30px; padding: 0; color: var(--muted); font-weight: 500; }
+.stages li { display: flex; align-items: center; gap: 8px; }
+.stages li + li::before { content: ''; width: 28px; height: 2px; margin-right: 4px; background: var(--line); }
+.stages li.done + li::before { background: var(--zellige); }
+.dot { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--line); color: var(--ink-soft); font: 600 0.85rem var(--font-body); }
+.current { color: var(--ink); }
+.current .dot { background: var(--majorelle); color: #fff; }
+.done .dot { background: var(--zellige); color: #fff; }
+
+.nothing { display: grid; justify-items: center; gap: 14px; padding: 56px 24px; color: var(--ink-soft); }
+.nothing > app-icon { font-size: 2.6rem; color: var(--majorelle); }
 
 .checkout { display: grid; grid-template-columns: minmax(0, 520px) minmax(0, 340px); gap: 40px; align-items: start; }
 
@@ -59,6 +71,9 @@ h1 { margin-bottom: 28px; }
 .secure { font-size: 0.85rem; }
 .reference { font-size: 0.88rem; color: var(--ink-soft); overflow-wrap: anywhere; }
 .reference code { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 6px; background: var(--majorelle-tint); color: var(--ink); font-size: 0.9rem; user-select: all; }
+.reference > span { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
+.timer { display: flex; align-items: center; gap: 8px; color: var(--ink-soft); }
+.timer.soon { color: var(--danger); }
 .otp-input { font: 600 1.5rem var(--font-display) !important; letter-spacing: 0.5em; text-align: center; }
 
 .test-cards { font-size: 0.92rem; background: var(--surface); border: 1px dashed var(--line); border-radius: var(--radius-sm); padding: 12px 16px; }
@@ -73,14 +88,26 @@ h1 { margin-bottom: 28px; }
 
 .result-actions { display: flex; gap: 12px; flex-wrap: wrap; }
 
+.receipt { width: 100%; padding: 32px 28px 24px; text-align: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+/* Tampon en étoile de zellige : deux carrés superposés */
+.seal { position: relative; display: grid; place-items: center; width: 52px; height: 52px; margin: 6px auto 22px; background: var(--zellige); color: #fff; font-size: 1.4rem; }
+.seal::before { content: ''; position: absolute; inset: 0; background: inherit; transform: rotate(45deg); }
+.seal app-icon { position: relative; }
+.paid { margin-top: 6px; font-size: 2.2rem; line-height: 1.2; }
+.receipt .lines { margin-top: 20px; border-top: 1px solid var(--line); text-align: left; }
+.receipt dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 18px 0 0; text-align: left; font-size: 0.9rem; }
+.receipt dt { color: var(--muted); }
+.receipt dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+
 .summary { position: sticky; top: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
 .summary h2 { margin-bottom: 12px; }
 .lines { list-style: none; margin: 0; padding: 0; }
-.lines li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.lines li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.lines li .amount { margin-left: auto; white-space: nowrap; }
+.lines app-product-art { flex: none; width: 56px; overflow: hidden; border-radius: var(--radius-sm); }
+.edit { margin-top: 14px; }
 .total { display: flex; justify-content: space-between; align-items: baseline; padding-top: 16px; }
 .total strong { font-size: 1.6rem; }
-.buyer { margin-top: 14px; font-size: 0.88rem; }
-.buyer strong { color: var(--ink); font-weight: 600; }
 
 @media (max-width: 900px) {
   .checkout { grid-template-columns: 1fr; gap: 24px; }
@@ -89,10 +116,14 @@ h1 { margin-bottom: 28px; }
 
 /* Mobile : moins de marges, carte pleine largeur, bouton de paiement facile à atteindre */
 @media (max-width: 480px) {
-  h1 { margin-bottom: 18px; }
+  .stages { gap: 6px; margin: 14px 0 20px; font-size: 0.88rem; }
+  .stages li { gap: 6px; }
+  .stages li + li::before { width: 10px; margin-right: 0; }
   .card-form, .otp, .summary { padding: 16px; }
   .card-preview { max-width: 100%; padding: 18px; }
   .two { gap: 10px; }
-  .pay-btn { position: sticky; bottom: 12px; z-index: 1; box-shadow: 0 6px 18px rgba(30, 32, 80, 0.25); }
+  .pay-btn { position: sticky; bottom: 84px; z-index: 1; box-shadow: 0 6px 18px rgba(30, 32, 80, 0.25); }
   .otp-input { letter-spacing: 0.3em; }
 }
+
+@media print { .back, h1, .stages, .result-actions { display: none !important; } }

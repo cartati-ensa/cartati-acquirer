@@ -75,6 +75,8 @@ describe('Checkout — robustesse OTP (CFL-48)', () => {
   let api: ScriptablePaymentApi;
 
   beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
     api = new ScriptablePaymentApi();
     TestBed.configureTestingModule({
       imports: [Checkout],
