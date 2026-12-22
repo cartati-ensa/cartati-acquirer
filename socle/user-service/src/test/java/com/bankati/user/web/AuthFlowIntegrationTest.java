@@ -312,7 +312,7 @@ class AuthFlowIntegrationTest {
         mvc.perform(get("/api/users").param("q", "tazi").param("status", "BLOCKED").param("role", "CLIENT")
                         .header(USER_ID, adminId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(1));
+                .andExpect(jsonPath("$.page.totalElements").value(1));
 
         mvc.perform(patch("/api/users/" + clientId + "/unblock").header(USER_ID, agentId))
                 .andExpect(status().isForbidden());
