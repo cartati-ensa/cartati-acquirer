@@ -177,4 +177,27 @@ class UserServiceTest {
         }
         verify(userRepository, never()).save(any());
     }
+
+    @Test
+    void unblocking_a_user_restores_access_and_resets_the_counter() {
+        User user = User.create("0655555555", "Sara", "Alaoui", null, "AB123456", Role.CLIENT, "hash", admin.id());
+        for (int i = 0; i < 5; i++) {
+            user.registerFailedLogin();
+        }
+        assertThat(user.isBlocked()).isTrue();
+        UUID id = UUID.randomUUID();
+        when(userRepository.findById(id)).thenReturn(Optional.of(user));
+
+        userService.unblock(id, admin);
+
+        assertThat(user.isBlocked()).isFalse();
+        assertThat(user.getFailedLoginAttempts()).isZero();
+    }
+
+    @Test
+    void client_search_needs_three_characters() {
+        assertThat(userService.searchClients(" ab ")).isEmpty();
+        assertThat(userService.searchClients("%%%")).isEmpty();
+        verify(userRepository, never()).search(any(), any(), any(), any());
+    }
 }

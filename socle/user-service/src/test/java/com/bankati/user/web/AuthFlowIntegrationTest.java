@@ -2,6 +2,7 @@ package com.bankati.user.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -285,5 +286,50 @@ class AuthFlowIntegrationTest {
         User user = userRepository.findByPhoneNumber(phone).orElseThrow();
         assertThat(user.getFailedLoginAttempts()).isEqualTo(5);
         assertThat(user.getStatus()).isEqualTo(UserStatus.BLOCKED);
+    }
+
+    /** Espace Agence : l'agent retrouve un client, seul l'administrateur filtre la liste et débloque. */
+    @Test
+    void agency_search_and_unblock() throws Exception {
+        String adminId = activeUser("0633000001", "Nadia", "Guichet", "TEST-AG-01", Role.ADMIN).toString();
+        String agentId = activeUser("0633000002", "Omar", "Guichet", "TEST-AG-02", Role.AGENT).toString();
+        User client = User.create("0633000003", "Yasmine", "Tazi", null, "TEST-AG-03", Role.CLIENT,
+                passwordEncoder.encode("Test-Password-2026"), null);
+        client.block();
+        String clientId = userRepository.save(client).getId().toString();
+
+        // Par nom (dans les deux sens) ou par téléphone ; un agent n'apparaît jamais dans les clients
+        for (String text : new String[] {"yasmine t", "TAZI yas", "06 33 00 00 03"}) {
+            mvc.perform(get("/api/users/clients").param("q", text).header(USER_ID, agentId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(1))
+                    .andExpect(jsonPath("$[0].id").value(clientId));
+        }
+        mvc.perform(get("/api/users/clients").param("q", "Guichet").header(USER_ID, agentId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+
+        mvc.perform(get("/api/users").param("q", "tazi").param("status", "BLOCKED").param("role", "CLIENT")
+                        .header(USER_ID, adminId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1));
+
+        mvc.perform(patch("/api/users/" + clientId + "/unblock").header(USER_ID, agentId))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/api/users/" + clientId + "/unblock").header(USER_ID, adminId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+        login("0633000003", "Test-Password-2026");
+
+        // Un client n'a accès à rien de tout cela
+        String otherClient = activeUser("0633000004", "Client", "Curieux", "TEST-AG-04", Role.CLIENT).toString();
+        mvc.perform(get("/api/users/clients").param("q", "tazi").header(USER_ID, otherClient))
+                .andExpect(status().isForbidden());
+    }
+
+    private java.util.UUID activeUser(String phone, String first, String last, String nationalId, Role role) {
+        User user = User.create(phone, first, last, null, nationalId, role, "hash", null);
+        user.changePassword("hash");
+        return userRepository.save(user).getId();
     }
 }

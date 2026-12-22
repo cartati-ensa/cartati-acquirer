@@ -20,6 +20,18 @@ spring:
           predicates:
             - Path=/api/issuer/cards/*/block
             - Method=POST
+        # Espace Agence : comptes d'un client, ouverture de compte, émission de carte. JWT requis ;
+        # l'émetteur vérifie lui-même le rôle ADMIN ou AGENT. Ses autres routes restent internes.
+        - id: issuer-service-agency-accounts
+          uri: lb://issuer-service
+          predicates:
+            - Path=/api/issuer/accounts
+            - Method=GET,POST
+        - id: issuer-service-agency-cards
+          uri: lb://issuer-service
+          predicates:
+            - Path=/api/issuer/cards
+            - Method=POST
         # CFL-36 : paiement en ligne (création, suivi, OTP). Accès public limité par PublicRoutes.
         - id: merchant-service-transactions
           uri: lb://merchant-service

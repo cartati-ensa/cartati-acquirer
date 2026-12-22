@@ -105,6 +105,12 @@ public class User {
         this.status = UserStatus.BLOCKED;
     }
 
+    /** Le compteur repart de zéro : sinon une seule erreur suffirait à bloquer de nouveau. */
+    public void unblock() {
+        this.status = UserStatus.ACTIVE;
+        this.failedLoginAttempts = 0;
+    }
+
     public boolean isBlocked() {
         return status == UserStatus.BLOCKED;
     }

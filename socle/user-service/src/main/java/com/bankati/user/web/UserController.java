@@ -1,6 +1,7 @@
 package com.bankati.user.web;
 
 import java.net.URI;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
@@ -15,9 +16,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.bankati.user.domain.Role;
+import com.bankati.user.domain.UserStatus;
 import com.bankati.user.dto.CreateUserRequest;
 import com.bankati.user.dto.CreatedUserResponse;
 import com.bankati.user.dto.UserResponse;
@@ -64,12 +67,24 @@ public class UserController {
     }
 
     @GetMapping
-    @Operation(summary = "Lister les utilisateurs (paginé)")
+    @Operation(summary = "Lister les utilisateurs (paginé), filtrables par texte, rôle et statut")
     public Page<UserResponse> list(
             @RequestHeader(value = CurrentUserProvider.USER_ID_HEADER, required = false) UUID userId,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) Role role,
+            @RequestParam(required = false) UserStatus status,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
         currentUserProvider.resolve(userId).requireAnyRole(Role.ADMIN);
-        return userService.findAll(pageable);
+        return userService.findAll(q, role, status, pageable);
+    }
+
+    @GetMapping("/clients")
+    @Operation(summary = "Retrouver un client par nom ou téléphone (3 caractères minimum, 20 résultats au plus)")
+    public List<UserResponse> searchClients(
+            @RequestHeader(value = CurrentUserProvider.USER_ID_HEADER, required = false) UUID userId,
+            @RequestParam String q) {
+        currentUserProvider.resolve(userId).requireAnyRole(Role.ADMIN, Role.AGENT);
+        return userService.searchClients(q);
     }
 
     @GetMapping("/me")
@@ -96,5 +111,15 @@ public class UserController {
         AuthenticatedUser caller = currentUserProvider.resolve(userId);
         caller.requireAnyRole(Role.ADMIN);
         return userService.block(id, caller);
+    }
+
+    @PatchMapping("/{id}/unblock")
+    @Operation(summary = "Débloquer un utilisateur et remettre à zéro ses erreurs de connexion")
+    public UserResponse unblock(
+            @RequestHeader(value = CurrentUserProvider.USER_ID_HEADER, required = false) UUID userId,
+            @PathVariable UUID id) {
+        AuthenticatedUser caller = currentUserProvider.resolve(userId);
+        caller.requireAnyRole(Role.ADMIN);
+        return userService.unblock(id, caller);
     }
 }

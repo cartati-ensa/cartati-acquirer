@@ -60,6 +60,14 @@ cartes masquées.
 | `POST` | `/api/transactions/{id}/capture` (corps facultatif `{"amountCents": …}`) | JWT MERCHANT : capture d'une transaction de **son** commerçant (CFL-70) |
 | `PUT` | `/api/merchants/{merchantId}/users/{userId}` | JWT ADMIN : rattache un utilisateur MERCHANT à un commerçant |
 
+**Espace Agence (CFL-72)**, écran `/banque/agence` d'Atlas Banque :
+
+| Méthode | Chemin | Accès |
+|---|---|---|
+| `GET` | `/api/users/clients?q=` | JWT ADMIN ou AGENT : clients par nom ou téléphone (3 caractères minimum, 20 résultats) |
+| `GET` | `/api/users?q=&role=&status=` | JWT ADMIN : liste paginée et filtrée |
+| `PATCH` | `/api/users/{id}/block`, `/api/users/{id}/unblock` | JWT ADMIN ; un compte bloqué perd l'accès en 10 s environ |
+
 **Règle de capture (CFL-70)** : manuelle, par le commerçant, depuis l'espace commerçant (bouton « Capturer »
 sur une transaction acceptée). Sans montant, tout le montant autorisé est capturé ; sinon entre 1 centime et
 le montant autorisé (une seule capture, contrat A → B). Une transaction déjà capturée n'est jamais renvoyée au
