@@ -18,6 +18,17 @@ PREPARED_AGAINST = {
     "switch": "1c2c9e38ad6df7934a566e08b7457227bffad6c2",
     "issuer": "d5104483b64f8b3edff7e8ea05c7649653b073ae",
 }
+# Re-vérification des interfaces publiées le 22/12/2026 sur main (routes uniquement, pas les
+# images déployées): acquirer d624db1, switch 53c020c, issuer 93a330a. Les endpoints utilisés par
+# les huit cas exécutables sont inchangés. La chaîne aval reversal/refund existe désormais (voir
+# BLOCKERS); les maillons manquants restent chez leurs responsables (acquéreur A: CFL-58; switch B:
+# CFL-41; B/C: CFL-61/CFL-62). Détail daté dans docs/cfl71-scenarios.md.
+REVERIFIED_AGAINST = {
+    "date": "2026-12-22",
+    "acquirer": "d624db1",
+    "switch": "53c020c",
+    "issuer": "93a330a",
+}
 # Aucun endpoint manquant n'est simulé en mode réel.
 CASES = (
     ("accepted", "Paiement accepté", "201 EN_ATTENTE; OTP 200 AUTORISEE; capture 200 CAPTUREE; débit unique"),
@@ -35,11 +46,11 @@ CASES = (
     ("missing_reconciliation", "Transaction manquante en réconciliation", "Transaction manquante signalée avec transactionId; format/API encore à livrer"),
 )
 BLOCKERS = {
-    "bank_unavailable": "CFL-41/CFL-49: mode de panne ciblé et reversal non disponibles dans les sources examinées; aucune panne déclenchée.",
-    "timeout_reversal": "CFL-41/CFL-49: timeout contrôlé et annulation automatique à livrer; aucune latence ou panne injectée.",
-    "full_refund": "CFL-58: route de remboursement absente chez A; le relais B et le fournisseur C ne prouvent pas A→B→C.",
-    "partial_refund": "CFL-58: route de remboursement absente chez A; ne pas appeler directement C pour déclarer le cas complet.",
-    "missing_reconciliation": "CFL-61/CFL-62: compensation/réconciliation non disponibles dans les sources examinées; aucun SQL destructif.",
+    "bank_unavailable": "CFL-41 (switch B): déclencheur de panne ciblé et annulation automatique à livrer côté B. Reversal C (CFL-49) et relais B cancel (CFL-69) fusionnés, mais B répond 503 SERVICE_UNAVAILABLE; aucune panne déclenchée.",
+    "timeout_reversal": "CFL-41 (switch B): timeout contrôlé et annulation automatique à livrer côté B. Reversal C (CFL-49) et relais B cancel (CFL-69) disponibles mais non déclenchés automatiquement; aucune latence ou panne injectée.",
+    "full_refund": "CFL-58 (acquéreur A): route de remboursement commerçant absente chez A. Relais B refunds (CFL-69) et fournisseur C refunds (CFL-50) fusionnés, mais ne prouvent pas A→B→C sans l'entrée A.",
+    "partial_refund": "CFL-58 (acquéreur A): route de remboursement commerçant absente chez A; ne pas appeler directement B ou C pour déclarer le cas complet.",
+    "missing_reconciliation": "CFL-61 (switch B)/CFL-62 (issuer C): compensation et réconciliation indisponibles dans les sources examinées; aucun endpoint inventé, aucun SQL destructif.",
 }
 CODES = {"SOLDE_INSUFFISANT", "CARTE_BLOQUEE", "CARTE_EXPIREE", "PLAFOND_DEPASSE",
          "OTP_INVALIDE", "SUSPICION_FRAUDE", "BANQUE_INDISPONIBLE"}
@@ -197,6 +208,7 @@ class Report:
                      "startedAt": dt.datetime.now(dt.timezone.utc).isoformat(),
                      "mode": "EXECUTION" if executing else "PREPARATION_HORS_LIGNE",
                      "preparedAgainst": PREPARED_AGAINST,
+                     "reverifiedAgainst": REVERIFIED_AGAINST,
                      "deployedVersionsVerified": False,
                      "cases": [{"id": key, "scenario": title, "expected": expected,
                                 "result": "BLOQUE" if key in BLOCKERS else "NON_EXECUTE",

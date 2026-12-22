@@ -254,6 +254,20 @@ class RunnerTests(unittest.TestCase):
         with self.assertRaises(cfl71.Blocked):
             cfl71.fixture(self.conf, "expired_card")
 
+    def test_each_blocker_reason_names_its_remaining_prerequisite(self):
+        prerequisites = {"bank_unavailable": "CFL-41", "timeout_reversal": "CFL-41",
+                         "full_refund": "CFL-58", "partial_refund": "CFL-58",
+                         "missing_reconciliation": "CFL-61"}
+        self.assertEqual(set(cfl71.BLOCKERS), set(prerequisites))
+        for key, ticket in prerequisites.items():
+            self.assertIn(ticket, cfl71.BLOCKERS[key])
+
+    def test_report_records_reverified_interfaces_without_claiming_deployment(self):
+        report = cfl71.Report(Path(self.temp.name) / "plan")
+        data = json.loads((report.directory / "results.json").read_text())
+        self.assertEqual(data["reverifiedAgainst"], cfl71.REVERIFIED_AGAINST)
+        self.assertFalse(data["deployedVersionsVerified"])
+
 
 if __name__ == "__main__":
     unittest.main()
