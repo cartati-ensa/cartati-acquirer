@@ -54,7 +54,7 @@ export class MerchantSpace {
   protected readonly captureMessage = signal<string | null>(null);
 
   protected readonly loginForm = this.fb.nonNullable.group({
-    phoneNumber: ['', [Validators.required, Validators.pattern(/^0[5-7]\d{8}$/)]],
+    phoneNumber: ['', [Validators.required, Validators.pattern(/^\s*0\s*[5-7](\s*\d){8}\s*$/)]],
     password: ['', Validators.required],
   });
 
@@ -139,7 +139,12 @@ export class MerchantSpace {
             content: page.content.map((t) => (t.transactionId === transactionId ? { ...t, ...updated } : t)),
           });
         }
-        this.captureMessage.set(`Transaction ${updated.orderReference} capturée.`);
+        // Le service renvoie l'état réel : si la banque n'a pas confirmé, la transaction n'est pas capturée
+        if (updated.status === 'CAPTUREE') {
+          this.captureMessage.set(`Transaction ${updated.orderReference} capturée.`);
+        } else {
+          this.listError.set('La banque n’a pas confirmé la capture : la transaction n’est pas capturée, réessayez.');
+        }
       },
       error: (e: MerchantApiError) => {
         this.capturing.set(null);
@@ -148,7 +153,7 @@ export class MerchantSpace {
         } else if (e === 'CONFLICT') {
           this.listError.set('Cette transaction ne peut plus être capturée. Rechargez la liste.');
         } else if (e === 'UNAVAILABLE' || e === 'NETWORK') {
-          this.listError.set('La banque n’a pas répondu : rien n’a été capturé, réessayez.');
+          this.listError.set('La banque n’a pas répondu. Réessayez : le client ne peut pas être débité deux fois.');
         } else {
           this.listError.set('Capture impossible pour cette transaction.');
         }

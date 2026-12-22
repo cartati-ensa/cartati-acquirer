@@ -142,8 +142,26 @@ describe('Espace commerçant (CFL-57)', () => {
     el.querySelector<HTMLButtonElement>('[data-testid="m-capture"]')!.click();
     tick();
     fixture.detectChanges();
-    expect(el.querySelector('[data-testid="m-list-error"]')!.textContent).toContain('rien n’a été capturé');
+    expect(el.querySelector('[data-testid="m-list-error"]')!.textContent).toContain('n’a pas répondu');
     expect(el.querySelectorAll('[data-testid="m-row"]')[0].textContent).toContain('Acceptée');
+  }));
+
+  it('CFL-70 : capture non confirmée par la banque → pas de faux message de succès', fakeAsync(() => {
+    spyOn(api, 'capture').and.returnValue(of(api.pageResult.content[0])); // reste AUTORISEE
+    login();
+    el.querySelector<HTMLButtonElement>('[data-testid="m-capture"]')!.click();
+    tick();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="m-capture-ok"]')).toBeNull();
+    expect(el.querySelector('[data-testid="m-list-error"]')!.textContent).toContain('pas confirmé');
+  }));
+
+  it('numéro de téléphone saisi avec des espaces : accepté', fakeAsync(() => {
+    type('m-phone', '06 22 33 44 55');
+    type('m-password', 'Secret1234');
+    el.querySelector<HTMLButtonElement>('[data-testid="m-login"]')!.click();
+    tick();
+    expect(api.calls.length).toBe(1);
   }));
 
   it('CFL-70 : transaction plus capturable (409) → message clair', fakeAsync(() => {

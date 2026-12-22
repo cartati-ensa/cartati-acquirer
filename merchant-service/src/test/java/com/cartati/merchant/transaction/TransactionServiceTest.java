@@ -475,4 +475,18 @@ class TransactionServiceTest {
                 .isInstanceOf(InvalidTransactionStateException.class);
         assertThat(t.getStatus()).isEqualTo(TransactionStatus.AUTORISEE);
     }
+
+    @Test
+    void submitOtp_deja_decide_par_la_banque_renvoie_l_etat_reel_et_non_injoignable() {
+        Transaction t = new Transaction("M1", "CMD-409", com.cartati.merchant.money.Money.fromCents(1500), "MAD", MASKED);
+        t.applyDecision(TransactionStatus.EN_ATTENTE, null, true, null);
+        when(repository.findById(t.getTransactionId())).thenReturn(Optional.of(t));
+        when(switchClient.submitOtp(t.getTransactionId(), "482913")).thenThrow(
+                org.springframework.web.client.HttpClientErrorException.create(
+                        org.springframework.http.HttpStatus.CONFLICT, "Conflict",
+                        org.springframework.http.HttpHeaders.EMPTY, new byte[0], null));
+        when(switchClient.getState(t.getTransactionId())).thenReturn(autorisee(t.getTransactionId()));
+
+        assertThat(service.submitOtp(t.getTransactionId(), "482913").status()).isEqualTo(TransactionStatus.AUTORISEE);
+    }
 }

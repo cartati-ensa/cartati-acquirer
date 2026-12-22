@@ -313,4 +313,15 @@ class TransactionControllerTest {
         assertThat(result.getResponse().getContentAsString()).doesNotContain(otpSentinel);
         assertThat(logsContain(otpSentinel)).as("valeur du JSON illisible présente dans les logs").isFalse();
     }
+
+    /** Le contrat A→B n'accepte que 16 chiffres : refuser ici évite une transaction bloquée EN_ATTENTE. */
+    @Test
+    void carte_de_15_ou_19_chiffres_retourne_400_sans_creer_de_transaction() throws Exception {
+        for (String pan : new String[] {"378282246310005", "4000000000000000006"}) {
+            mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(json(1500, "MAD", pan)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        }
+        verifyNoInteractions(service);
+    }
 }
