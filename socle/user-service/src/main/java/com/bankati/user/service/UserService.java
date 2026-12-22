@@ -142,6 +142,22 @@ public class UserService {
         return mapper.toResponse(user);
     }
 
+    /**
+     * Mot de passe oublié. Les sessions ouvertes s'arrêtent : l'ancien jeton est refusé tant que le provisoire
+     * n'est pas changé. Un compte bloqué le reste, le débloquer est une décision à part.
+     */
+    @Transactional
+    public CreatedUserResponse resetPassword(UUID id, AuthenticatedUser admin) {
+        if (id.equals(admin.id())) {
+            throw new ForbiddenOperationException("Un administrateur change son propre mot de passe à la connexion");
+        }
+        User user = getUser(id);
+        String temporaryPassword = passwordGenerator.generate();
+        user.resetPassword(passwordEncoder.encode(temporaryPassword));
+        log.info("Mot de passe réinitialisé id={} par={}", id, admin.id());
+        return new CreatedUserResponse(mapper.toResponse(user), temporaryPassword);
+    }
+
     User getUser(UUID id) {
         return userRepository.findById(id).orElseThrow(() -> new UserNotFoundException(id));
     }

@@ -37,6 +37,8 @@ export type MerchantApiError =
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
   | 'INVALID_CREDENTIALS'
+  | 'BLOCKED' // compte bloqué par la banque ou après 5 erreurs
+  | 'REJECTED' // la banque refuse la valeur envoyée
   | 'NOT_FOUND'
   | 'CONFLICT' // CFL-70 : la transaction ne peut plus être capturée
   | 'UNAVAILABLE' // banque ou switch sans réponse : rien n'a changé, on peut réessayer

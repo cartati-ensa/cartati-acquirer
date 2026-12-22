@@ -33,6 +33,13 @@ class FakeMerchantApi extends MerchantApi {
     return of({ ...t, status: 'CAPTUREE' });
   }
 
+  changed: string[][] = [];
+  changePassword(token: string, currentPassword: string, newPassword: string): Observable<void> {
+    this.changed.push([token, currentPassword, newPassword]);
+    this.loginResult = { ...this.loginResult, passwordChangeRequired: false };
+    return of(undefined);
+  }
+
   login(): Observable<LoginResult> {
     return this.loginError ? throwError(() => this.loginError) : of(this.loginResult);
   }
@@ -107,6 +114,30 @@ describe('Espace commerçant (CFL-57)', () => {
     login();
     expect(api.calls.length).toBe(0);
     expect(el.querySelector('[data-testid="m-login-error"]')!.textContent).toContain('pas un compte commerçant');
+  }));
+
+  it('mot de passe provisoire : le commerçant en choisit un autre et entre directement', fakeAsync(() => {
+    api.loginResult = { token: 'temp', role: 'MERCHANT', passwordChangeRequired: true };
+    login();
+    expect(api.calls.length).toBe(0);
+    const choose = () => {
+      el.querySelector<HTMLButtonElement>('[data-testid="m-choose"]')!.click();
+      tick();
+      fixture.detectChanges();
+    };
+    type('m-new-password', 'tropcourt');
+    choose();
+    expect(api.changed.length).toBe(0);
+    type('m-new-password', 'Nouveau-Secret-2026');
+    choose();
+    expect(api.changed).toEqual([['temp', 'Secret1234', 'Nouveau-Secret-2026']]);
+    expect(el.querySelectorAll('[data-testid="m-row"]').length).toBe(2);
+  }));
+
+  it('compte bloqué : la vraie raison, pas « mot de passe incorrect »', fakeAsync(() => {
+    api.loginError = 'BLOCKED';
+    login();
+    expect(el.querySelector('[data-testid="m-login-error"]')!.textContent).toContain('bloqué. Contactez');
   }));
 
   it('identifiants faux : message clair', fakeAsync(() => {

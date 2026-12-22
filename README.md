@@ -67,6 +67,7 @@ cartes masquées.
 | `GET` | `/api/users/clients?q=` | JWT ADMIN ou AGENT : clients par nom ou téléphone (3 caractères minimum, 20 résultats) |
 | `GET` | `/api/users?q=&role=&status=` | JWT ADMIN : liste paginée et filtrée |
 | `PATCH` | `/api/users/{id}/block`, `/api/users/{id}/unblock` | JWT ADMIN ; un compte bloqué perd l'accès en 10 s environ |
+| `POST` | `/api/users/{id}/reset-password` | JWT ADMIN : mot de passe provisoire, renvoyé une seule fois |
 
 **Règle de capture (CFL-70)** : manuelle, par le commerçant, depuis l'espace commerçant (bouton « Capturer »
 sur une transaction acceptée). Sans montant, tout le montant autorisé est capturé ; sinon entre 1 centime et

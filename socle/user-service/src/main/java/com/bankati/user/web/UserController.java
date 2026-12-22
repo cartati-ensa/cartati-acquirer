@@ -8,6 +8,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -121,5 +122,17 @@ public class UserController {
         AuthenticatedUser caller = currentUserProvider.resolve(userId);
         caller.requireAnyRole(Role.ADMIN);
         return userService.unblock(id, caller);
+    }
+
+    @PostMapping("/{id}/reset-password")
+    @Operation(summary = "Remplacer un mot de passe oublié par un provisoire, renvoyé une seule fois")
+    public ResponseEntity<CreatedUserResponse> resetPassword(
+            @RequestHeader(value = CurrentUserProvider.USER_ID_HEADER, required = false) UUID userId,
+            @PathVariable UUID id) {
+        AuthenticatedUser caller = currentUserProvider.resolve(userId);
+        caller.requireAnyRole(Role.ADMIN);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(userService.resetPassword(id, caller));
     }
 }

@@ -321,6 +321,20 @@ class AuthFlowIntegrationTest {
                 .andExpect(jsonPath("$.status").value("ACTIVE"));
         login("0633000003", "Test-Password-2026");
 
+        // Mot de passe oublié : le provisoire remplace l'ancien et doit être changé ; la session ouverte s'arrête
+        mvc.perform(post("/api/users/" + clientId + "/reset-password").header(USER_ID, agentId))
+                .andExpect(status().isForbidden());
+        MvcResult reset = mvc.perform(post("/api/users/" + clientId + "/reset-password").header(USER_ID, adminId))
+                .andExpect(status().isOk())
+                .andReturn();
+        String temporary = objectMapper.readTree(reset.getResponse().getContentAsString())
+                .get("temporaryPassword").asText();
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phoneNumber\": \"0633000003\", \"password\": \"Test-Password-2026\"}"))
+                .andExpect(status().isUnauthorized());
+        assertThat(login("0633000003", temporary).get("passwordChangeRequired").asBoolean()).isTrue();
+        mvc.perform(get("/api/users/me").header(USER_ID, clientId)).andExpect(status().isForbidden());
+
         // Un client n'a accès à rien de tout cela
         String otherClient = activeUser("0633000004", "Client", "Curieux", "TEST-AG-04", Role.CLIENT).toString();
         mvc.perform(get("/api/users/clients").param("q", "tazi").header(USER_ID, otherClient))

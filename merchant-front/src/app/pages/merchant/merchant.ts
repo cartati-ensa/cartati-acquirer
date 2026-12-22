@@ -58,6 +58,15 @@ export class MerchantSpace {
     password: ['', Validators.required],
   });
 
+  /** Première connexion : le mot de passe provisoire donné par la banque ne sert qu'à en choisir un autre. */
+  protected readonly temporary = signal<{ token: string; phoneNumber: string; password: string } | null>(null);
+  protected readonly passwordForm = this.fb.nonNullable.group({
+    newPassword: ['', [
+      Validators.required, Validators.minLength(10), Validators.maxLength(64),
+      Validators.pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/),
+    ]],
+  });
+
   protected readonly filterForm = this.fb.nonNullable.group({
     status: [''],
     from: [''],
@@ -80,18 +89,23 @@ export class MerchantSpace {
       return;
     }
     const { phoneNumber, password } = this.loginForm.getRawValue();
+    this.signIn(phoneNumber.replace(/\s/g, ''), password);
+  }
+
+  private signIn(phoneNumber: string, password: string): void {
     this.loginError.set(null);
     this.loading.set(true);
-    this.api.login(phoneNumber.replace(/\s/g, ''), password).subscribe({
+    this.api.login(phoneNumber, password).subscribe({
       next: (res) => {
         this.loading.set(false);
         this.loginForm.controls.password.reset();
-        if (res.passwordChangeRequired) {
-          this.loginError.set('Mot de passe provisoire : changez-le avant d’accéder à votre espace.');
-          return;
-        }
         if (res.role !== 'MERCHANT') {
           this.loginError.set('Ce compte n’est pas un compte commerçant.');
+          return;
+        }
+        if (res.passwordChangeRequired) {
+          this.passwordForm.reset();
+          this.temporary.set({ token: res.token, phoneNumber, password });
           return;
         }
         this.token.set(res.token);
@@ -101,8 +115,41 @@ export class MerchantSpace {
       error: (e: MerchantApiError) => {
         this.loading.set(false);
         this.loginError.set(
-          e === 'INVALID_CREDENTIALS' ? 'Téléphone ou mot de passe incorrect.' : 'Connexion impossible, réessayez.',
+          e === 'INVALID_CREDENTIALS' ? 'Téléphone ou mot de passe incorrect. Après 5 erreurs, le compte est bloqué.'
+            : e === 'BLOCKED' ? 'Votre compte est bloqué. Contactez votre banque.'
+            : 'Connexion impossible, réessayez.',
         );
+      },
+    });
+  }
+
+  /** Le nouveau mot de passe ouvre directement l'espace : pas de deuxième saisie. */
+  protected choosePassword(): void {
+    const temporary = this.temporary();
+    if (!temporary || this.loading()) return;
+    if (this.passwordForm.invalid) {
+      this.passwordForm.markAllAsTouched();
+      return;
+    }
+    const { newPassword } = this.passwordForm.getRawValue();
+    this.loginError.set(null);
+    this.loading.set(true);
+    this.api.changePassword(temporary.token, temporary.password, newPassword).subscribe({
+      next: () => {
+        this.temporary.set(null);
+        this.passwordForm.reset();
+        this.signIn(temporary.phoneNumber, newPassword);
+      },
+      error: (e: MerchantApiError) => {
+        this.loading.set(false);
+        if (e === 'UNAUTHORIZED') {
+          this.temporary.set(null);
+          this.loginError.set('Session expirée, reconnectez-vous avec le mot de passe provisoire.');
+        } else {
+          this.loginError.set(
+            e === 'REJECTED' ? 'Choisissez un mot de passe différent du provisoire.' : 'Mot de passe non enregistré, réessayez.',
+          );
+        }
       },
     });
   }
