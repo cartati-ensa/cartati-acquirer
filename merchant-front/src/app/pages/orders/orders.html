@@ -1,0 +1,43 @@
+<h1>Mes commandes</h1>
+
+@if (history.orders().length === 0) {
+  <div class="nothing" data-testid="no-orders">
+    <app-icon name="receipt" />
+    <p>Vos commandes payées sur cet appareil apparaîtront ici.</p>
+    <a routerLink="/" class="btn">Voir les produits</a>
+  </div>
+} @else {
+  <ul class="orders">
+    @for (order of history.orders(); track order.transactionId) {
+      <li data-testid="order">
+        <div class="top">
+          <div>
+            <h2>{{ order.date | date: 'd MMMM yyyy, HH:mm' }}</h2>
+            <p class="muted">Carte {{ order.card }}</p>
+          </div>
+          <span class="badge" [attr.data-status]="order.status">{{ labels[order.status] }}</span>
+        </div>
+        <ul class="items">
+          @for (line of order.lines; track line.id) {
+            <li><app-product-art [productId]="line.id" /><span>{{ line.quantity }} × {{ line.name }}</span></li>
+          }
+        </ul>
+        <div class="bottom">
+          <strong class="amount">{{ formatMad(order.amountCents) }}</strong>
+          @if (order.status === 'EN_ATTENTE' && order.transactionId === resumable) {
+            <a routerLink="/paiement" class="btn btn-small">Reprendre le paiement</a>
+          } @else {
+            <button type="button" class="btn btn-small btn-secondary" (click)="orderAgain(order)" data-testid="order-again">
+              <app-icon name="refresh" /> Commander à nouveau
+            </button>
+          }
+        </div>
+        <p class="ref">Transaction {{ order.transactionId }}</p>
+      </li>
+    }
+  </ul>
+  <p class="muted note">
+    Cette liste est enregistrée sur cet appareil seulement.
+    <button type="button" class="link-button" (click)="history.clear()">Effacer la liste</button>
+  </p>
+}

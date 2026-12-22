@@ -44,7 +44,7 @@ public class AuthService {
     @Transactional(noRollbackFor = InvalidCredentialsException.class)
     public LoginResponse login(LoginRequest request) {
 
-        User user = userRepository.findByPhoneNumber(request.phoneNumber())
+        User user = userRepository.findByPhoneNumberForUpdate(request.phoneNumber())
                 .orElseThrow(InvalidCredentialsException::new);
 
         // Mot de passe incorrect

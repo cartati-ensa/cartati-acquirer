@@ -29,7 +29,7 @@ import com.bankati.user.security.AuthenticatedUser;
  * <ul>
  *   <li>un ADMIN peut créer des ADMIN, des AGENT et des CLIENT ;</li>
  *   <li>un AGENT peut créer uniquement des CLIENT ;</li>
- *   <li> un CLIENT ne peut créer personne (bloqué dans le contrôleur et le service).</li>
+ *   <li>un CLIENT ou un MERCHANT ne peut créer personne (bloqué dans le contrôleur et le service).</li>
  * </ul>
  */
 @Service
@@ -107,6 +107,12 @@ public class UserService {
         if (creatorRole == Role.CLIENT) {
             throw new ForbiddenOperationException(
                     "Un client ne peut créer aucun utilisateur"
+            );
+        }
+
+        if (creatorRole == Role.MERCHANT) {
+            throw new ForbiddenOperationException(
+                    "Un commerçant ne peut créer aucun utilisateur"
             );
         }
 

@@ -2,12 +2,18 @@ package com.cartati.merchant.client;
 
 import com.cartati.merchant.client.dto.SwitchRequest;
 import com.cartati.merchant.client.dto.SwitchResponse;
+import com.cartati.merchant.config.LoggingContextFilter;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpRequest;
+import org.springframework.http.client.ClientHttpRequestExecution;
+import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+import java.io.IOException;
 import java.util.Map;
 
 /**
@@ -34,7 +40,18 @@ public class SwitchClient {
 
         this.restClient = builder
                 .baseUrl(switchUrl)
+                .requestInterceptor(SwitchClient::forwardCorrelationId)
                 .build();
+    }
+
+    /** Contrat A→B : X-Correlation-Id (posé par la Gateway) transmis inchangé, pour suivre un paiement de A à C. */
+    static ClientHttpResponse forwardCorrelationId(HttpRequest request, byte[] body,
+                                                   ClientHttpRequestExecution execution) throws IOException {
+        String correlationId = MDC.get(LoggingContextFilter.CORRELATION_ID_KEY);
+        if (correlationId != null) {
+            request.getHeaders().set(LoggingContextFilter.CORRELATION_ID_HEADER, correlationId);
+        }
+        return execution.execute(request, body);
     }
 
     /** Constructeur pour les tests : RestClient déjà configuré (mock). */

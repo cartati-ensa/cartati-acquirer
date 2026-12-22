@@ -106,4 +106,23 @@ class SwitchClientTest {
         assertThat(resp.amount()).isEqualTo(1500L);
         server.verify();
     }
+
+    @Test
+    void correlationId_transmis_au_switch_quand_il_est_connu() {
+        RestClient.Builder builder = RestClient.builder().requestInterceptor(SwitchClient::forwardCorrelationId);
+        MockRestServiceServer mock = MockRestServiceServer.bindTo(builder).build();
+        SwitchClient client = new SwitchClient(builder.baseUrl("http://localhost:8083").build());
+        mock.expect(requestTo("http://localhost:8083/api/v1/authorizations/uuid-9"))
+            .andExpect(header("X-Correlation-Id", "corr-42"))
+            .andRespond(withSuccess("{\"transactionId\":\"uuid-9\",\"status\":\"EN_ATTENTE\"}",
+                    MediaType.APPLICATION_JSON));
+
+        org.slf4j.MDC.put("correlationId", "corr-42");
+        try {
+            client.getState("uuid-9");
+        } finally {
+            org.slf4j.MDC.remove("correlationId");
+        }
+        mock.verify();
+    }
 }

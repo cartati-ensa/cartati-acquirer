@@ -261,4 +261,29 @@ class AuthFlowIntegrationTest {
                 .andReturn();
         return objectMapper.readTree(result.getResponse().getContentAsString());
     }
+
+    /** CFL-19 : des essais envoyés en même temps comptent tous ; le 5e bloque le compte. */
+    @Test
+    void simultaneous_failed_logins_are_all_counted() throws Exception {
+        String phone = "0622222233";
+        userRepository.save(User.create(phone, "Test", "Parallele", null, "TEST-CFL19-03",
+                Role.CLIENT, passwordEncoder.encode("Test-Password-2026"), null));
+
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(5);
+        try {
+            java.util.concurrent.Callable<Integer> attempt = () -> mvc.perform(post("/api/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"phoneNumber\": \"" + phone + "\", \"password\": \"incorrect\"}"))
+                    .andReturn().getResponse().getStatus();
+            for (java.util.concurrent.Future<Integer> result : pool.invokeAll(java.util.Collections.nCopies(5, attempt))) {
+                assertThat(result.get()).isEqualTo(401);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        User user = userRepository.findByPhoneNumber(phone).orElseThrow();
+        assertThat(user.getFailedLoginAttempts()).isEqualTo(5);
+        assertThat(user.getStatus()).isEqualTo(UserStatus.BLOCKED);
+    }
 }

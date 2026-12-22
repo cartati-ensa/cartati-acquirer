@@ -1,6 +1,6 @@
 <header class="site-header">
   <div class="zellige-band" aria-hidden="true"></div>
-  <nav class="bar" aria-label="Navigation principale">
+  <div class="bar">
     <a routerLink="/" class="brand">
       <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
         <rect x="8" y="8" width="24" height="24" rx="2" />
@@ -12,14 +12,30 @@
     @if (useMock) {
       <span class="demo" title="Paiements simulés dans le navigateur, aucune banque appelée">Mode démo</span>
     }
-    <div class="nav-right">
-      <a routerLink="/commercant" class="nav-link" routerLinkActive="active">Espace commerçant</a>
-      <a routerLink="/paiement" class="cart" [attr.aria-label]="'Panier, ' + cart.count() + ' article(s)'">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l-1.2 11.1a2 2 0 0 1-2 1.9H8.2a2 2 0 0 1-2-1.9L5 7Zm3 0a4 4 0 0 1 8 0" /></svg>
-        <span class="cart-count">{{ cart.count() }}</span>
+    <!-- Barre du haut sur ordinateur, barre d'onglets en bas sur téléphone -->
+    <nav class="nav" aria-label="Navigation principale">
+      <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page">
+        <app-icon name="store" /><span>Boutique</span>
       </a>
-    </div>
-  </nav>
+      <a routerLink="/commandes" routerLinkActive="active" ariaCurrentWhenActive="page">
+        <app-icon name="receipt" /><span>Commandes</span>
+      </a>
+      <a routerLink="/commercant" routerLinkActive="active" ariaCurrentWhenActive="page">
+        <app-icon name="chart" /><span>Commerçant</span>
+      </a>
+      @if (bankUrl) {
+        <a [href]="bankUrl" target="_blank" rel="noopener" title="Application de la banque du client (nouvel onglet)">
+          <app-icon name="bank" /><span>Ma banque</span>
+        </a>
+      }
+      <button type="button" class="cart" (click)="cart.open.set(true)" [attr.aria-label]="cartLabel()" data-testid="open-cart">
+        <app-icon name="bag" /><span>Panier</span>
+        @if (cart.count() > 0) {
+          <span class="cart-count" data-testid="cart-count">{{ cart.count() }}</span>
+        }
+      </button>
+    </nav>
+  </div>
 </header>
 <main>
   <router-outlet />
@@ -27,3 +43,4 @@
 <footer class="site-footer">
   <p>Boutique de démonstration du projet CARTATI (ENSA Marrakech). Paiement par carte bancaire, confirmé par votre banque.</p>
 </footer>
+<app-cart-drawer />

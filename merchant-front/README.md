@@ -39,6 +39,20 @@ Réponse : `transactionId`, `status`, `refusalCode`, `otpRequired`, `authorizati
 L'image Nginx envoie une CSP stricte et les en-têtes de sécurité (`security-headers.conf`) ; le CSS critique
 n'est pas mis en ligne au build, car il ajouterait un `onload` interdit par la CSP.
 
+## Ce que le navigateur retient
+| Clé | Où | Contenu |
+|-----|----|---------|
+| `souk.panier.v1` | localStorage | identifiants et quantités ; les prix sont toujours relus dans le catalogue |
+| `souk.paiement.v1` | sessionStorage | paiement pas encore décidé : référence, transaction, 4 derniers chiffres |
+| `souk.commandes.v1` | localStorage | 20 dernières commandes acceptées ou en attente, page « Commandes » |
+
+Jamais de numéro de carte complet, de date d'expiration, de CVV, d'OTP ni de JWT.
+
+**Actualiser la page pendant un paiement** : la boutique redemande l'état de la transaction, elle ne la
+relance pas. Si le serveur n'avait pas encore répondu, le nouvel essai garde le même `orderReference` et le
+même montant : pas de double débit. Une autre carte sur cette commande est refusée (409) ; le client peut
+alors ouvrir une nouvelle commande.
+
 ## Règles respectées
 - Montants en **centimes** partout ; la conversion en dirhams ne sert qu'à l'affichage.
 - PAN validé par **Luhn**, jamais stocké ni journalisé ; le formulaire est vidé dès l'envoi ; à l'écran : `**** **** **** 1234`.

@@ -167,4 +167,14 @@ class UserServiceTest {
     private static CreateUserRequest request(String phone, Role role) {
         return new CreateUserRequest(phone, "Youssef", "Bennani", null, "CIN" + phone, role);
     }
+
+    @Test
+    void merchant_cannot_create_anyone() {
+        AuthenticatedUser merchant = new AuthenticatedUser(UUID.randomUUID(), Role.MERCHANT);
+        for (Role role : Role.values()) {
+            assertThatThrownBy(() -> userService.createUser(request("0633333333", role), merchant))
+                    .isInstanceOf(ForbiddenOperationException.class);
+        }
+        verify(userRepository, never()).save(any());
+    }
 }

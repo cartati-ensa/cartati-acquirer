@@ -217,6 +217,11 @@ public class TransactionService {
         try {
             SwitchResponse resp = switchClient.submitOtp(transactionId, otp); // réseau hors transaction
             return TransactionResponse.from(applyDecision(transactionId, resp));
+        } catch (HttpClientErrorException.Conflict alreadyDecided) {
+            // La banque a répondu : le paiement est déjà décidé (ex. double envoi). On affiche son état réel
+            // au lieu d'annoncer à tort une banque injoignable.
+            log.warn("OTP refusé par la banque (409) : relecture de l'état");
+            return getState(transactionId);
         } catch (RestClientException e) {
             log.warn("Switch injoignable pour l'OTP : {}", e.getClass().getSimpleName());
             throw new SwitchCallException(transactionId, e);

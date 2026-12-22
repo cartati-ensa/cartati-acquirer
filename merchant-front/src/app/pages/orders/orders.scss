@@ -1,0 +1,17 @@
+h1 { margin-bottom: 24px; }
+.orders { display: grid; gap: 16px; max-width: 760px; margin: 0; padding: 0; list-style: none; }
+.orders > li { padding: 20px 22px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.top, .bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.top { align-items: flex-start; }
+.top h2 { font-size: 1.1rem; }
+.items { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 16px 0; padding: 0; list-style: none; }
+.items li { display: flex; align-items: center; gap: 10px; }
+.items app-product-art { width: 56px; overflow: hidden; border-radius: var(--radius-sm); }
+.bottom strong { font-size: 1.35rem; }
+.ref { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.84rem; overflow-wrap: anywhere; }
+.badge { padding: 3px 12px; border-radius: 999px; font-size: 0.86rem; font-weight: 600; background: var(--majorelle-tint); color: var(--majorelle-dark); }
+.badge[data-status='AUTORISEE'], .badge[data-status='CAPTUREE'] { background: var(--zellige-tint); color: #0a4f40; }
+.badge[data-status='EN_ATTENTE'] { background: var(--pending-tint); color: var(--pending); }
+.note { margin-top: 18px; font-size: 0.92rem; }
+.nothing { display: grid; justify-items: center; gap: 14px; padding: 56px 24px; text-align: center; color: var(--ink-soft); }
+.nothing > app-icon { font-size: 2.6rem; color: var(--majorelle); }
