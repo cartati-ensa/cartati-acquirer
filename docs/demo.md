@@ -45,6 +45,8 @@ le saisit dans la boutique, et l'émetteur autorise ou refuse. Tout le parcours 
 6. **Espace Agence** (CFL-72), facultatif : se connecter sur `/banque/` avec un administrateur ou un agent pour créer
    un client, ouvrir son compte et émettre sa carte à l'écran, à la place du script. Un compte bloqué après 5 erreurs
    se débloque dans l'onglet « Accès » (administrateur).
+7. **Mode panne** (CFL-43) : onglet « Pannes » de l'espace Agence (administrateur). Une panne reste active jusqu'à
+   ce qu'on l'arrête ou que le switch redémarre : vérifier qu'aucune n'est active avant de commencer.
 
 ## Parcours
 
