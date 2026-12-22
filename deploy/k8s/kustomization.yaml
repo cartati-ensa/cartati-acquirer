@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cartati
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - discovery-service.yaml
+  - gateway-service.yaml
+  - user-service.yaml
+  - merchant-service.yaml
+  - switch-service.yaml
+  - issuer-service.yaml
+  - merchant-front.yaml
+  - jenkins-rbac.yaml

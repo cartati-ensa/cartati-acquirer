@@ -1,0 +1,117 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: issuer-service
+  labels:
+    app: issuer-service
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: issuer-service
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # Le nouveau pod doit être prêt avant l'arrêt de l'ancien : pas de coupure pendant un déploiement
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: issuer-service
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      imagePullSecrets:
+        - name: ghcr
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: issuer-service
+          image: ghcr.io/cartati-ensa/issuer-service:latest
+          ports:
+            - name: http
+              containerPort: 8085
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=65"
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: EUREKA_URL
+              value: http://discovery-service:8761/eureka
+            # Les autres services joignent le pod par son IP : le nom d'un pod n'est pas résolu par le DNS
+            - name: EUREKA_INSTANCE_PREFER_IP_ADDRESS
+              value: "true"
+            - name: DB_URL
+              value: jdbc:postgresql://postgres:5432/cartati_issuer
+            - name: DB_USERNAME
+              value: cartati_issuer
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cartati-secrets
+                  key: ISSUER_DB_PASSWORD
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: cartati-secrets
+                  key: JWT_SECRET
+            - name: CARD_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cartati-secrets
+                  key: CARD_HMAC_KEY
+            - name: AUTHORIZATION_FINGERPRINT_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cartati-secrets
+                  key: AUTHORIZATION_FINGERPRINT_KEY
+            - name: OTP_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cartati-secrets
+                  key: OTP_ENCRYPTION_KEY
+          # Démarrage : jusqu'à 5 min (plusieurs JVM démarrent ensemble sur 2 cœurs)
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: issuer-service
+spec:
+  selector:
+    app: issuer-service
+  ports:
+    - port: 8085
+      targetPort: http

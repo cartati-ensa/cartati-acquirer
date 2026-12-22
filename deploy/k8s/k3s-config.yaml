@@ -1,0 +1,13 @@
+# À copier dans /etc/rancher/k3s/config.yaml AVANT d'installer k3s.
+# Traefik et servicelb prendraient les ports 80 et 443, déjà utilisés par le Nginx de la VM.
+disable:
+  - traefik
+  - servicelb
+  - metrics-server
+# Les NodePort (30080, 30091) n'écoutent que sur 127.0.0.1 : seul le Nginx de la VM y accède.
+kube-proxy-arg:
+  - nodeport-addresses=127.0.0.0/8
+# Jenkins (conteneur sur docker0) joint l'API par cette adresse.
+tls-san:
+  - 172.17.0.1
+write-kubeconfig-mode: "0600"

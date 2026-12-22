@@ -16,3 +16,6 @@ node_modules/
 dist/
 .angular/
 www/
+
+# CFL-31 : secrets k3s, uniquement sur la VM
+deploy/k8s/secrets.env
