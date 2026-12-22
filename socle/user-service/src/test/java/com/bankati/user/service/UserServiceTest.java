@@ -177,4 +177,51 @@ class UserServiceTest {
         }
         verify(userRepository, never()).save(any());
     }
+
+    @Test
+    void unblocking_a_user_restores_access_and_resets_the_counter() {
+        User user = User.create("0655555555", "Sara", "Alaoui", null, "AB123456", Role.CLIENT, "hash", admin.id());
+        for (int i = 0; i < 5; i++) {
+            user.registerFailedLogin();
+        }
+        assertThat(user.isBlocked()).isTrue();
+        UUID id = UUID.randomUUID();
+        when(userRepository.findById(id)).thenReturn(Optional.of(user));
+
+        userService.unblock(id, admin);
+
+        assertThat(user.isBlocked()).isFalse();
+        assertThat(user.getFailedLoginAttempts()).isZero();
+    }
+
+    @Test
+    void client_search_needs_three_characters() {
+        assertThat(userService.searchClients(" ab ")).isEmpty();
+        assertThat(userService.searchClients("%%%")).isEmpty();
+        verify(userRepository, never()).search(any(), any(), any(), any());
+    }
+
+    @Test
+    void resetting_a_password_forces_a_change_but_does_not_unblock() {
+        User user = User.create("0655555555", "Sara", "Alaoui", null, "AB123456", Role.CLIENT, "hash", admin.id());
+        user.changePassword("hash");
+        user.block();
+        UUID id = UUID.randomUUID();
+        when(userRepository.findById(id)).thenReturn(Optional.of(user));
+        when(passwordGenerator.generate()).thenReturn("Temp1234abcd");
+        when(passwordEncoder.encode("Temp1234abcd")).thenReturn("new-hash");
+
+        CreatedUserResponse response = userService.resetPassword(id, admin);
+
+        assertThat(response.temporaryPassword()).isEqualTo("Temp1234abcd");
+        assertThat(user.getPasswordHash()).isEqualTo("new-hash");
+        assertThat(user.isMustChangePassword()).isTrue();
+        assertThat(user.isBlocked()).isTrue();
+    }
+
+    @Test
+    void admin_cannot_reset_his_own_password() {
+        assertThatThrownBy(() -> userService.resetPassword(admin.id(), admin))
+                .isInstanceOf(ForbiddenOperationException.class);
+    }
 }

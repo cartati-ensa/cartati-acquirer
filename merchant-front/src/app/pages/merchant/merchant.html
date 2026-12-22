@@ -1,6 +1,24 @@
 <h1>Espace commerçant</h1>
 
-@if (!token()) {
+@if (temporary()) {
+  <form [formGroup]="passwordForm" (ngSubmit)="choosePassword()" class="panel login" novalidate>
+    <h2>Choisissez votre mot de passe</h2>
+    <p class="muted">Celui de votre banque est provisoire. Il ne sert qu’une fois.</p>
+    <label class="field">
+      <span>Nouveau mot de passe</span>
+      <input formControlName="newPassword" type="password" autocomplete="new-password" data-testid="m-new-password" />
+      <small [class.field-error]="passwordForm.controls.newPassword.touched && passwordForm.controls.newPassword.invalid">
+        10 caractères minimum, avec une majuscule, une minuscule et un chiffre.
+      </small>
+    </label>
+    @if (loginError()) {
+      <p class="notice notice-error" role="alert" data-testid="m-login-error">{{ loginError() }}</p>
+    }
+    <button type="submit" class="btn btn-block" [disabled]="loading()" data-testid="m-choose">
+      Enregistrer et ouvrir mon espace
+    </button>
+  </form>
+} @else if (!token()) {
   <form [formGroup]="loginForm" (ngSubmit)="login()" class="panel login" novalidate>
     <p class="muted">Connectez-vous avec votre compte commerçant pour suivre vos encaissements.</p>
     <label class="field">

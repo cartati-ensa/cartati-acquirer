@@ -42,6 +42,9 @@ le saisit dans la boutique, et l'émetteur autorise ou refuse. Tout le parcours 
    rattaché au commerçant M-0001 de la boutique).
 5. **Application porteur** (CFL-48) : ouvrir `https://cartati-ensa.duckdns.org/banque/` sur un téléphone
    et se connecter avec le porteur de démo. Ses paiements en attente et leurs codes s'y affichent seuls.
+6. **Espace Agence** (CFL-72), facultatif : se connecter sur `/banque/` avec un administrateur ou un agent pour créer
+   un client, ouvrir son compte et émettre sa carte à l'écran, à la place du script. Un compte bloqué après 5 erreurs
+   se débloque dans l'onglet « Accès » (administrateur).
 
 ## Parcours
 

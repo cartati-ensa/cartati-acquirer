@@ -12,6 +12,10 @@ export class MockMerchantApi extends MerchantApi {
     return of({ token: 'demo', role: 'MERCHANT', passwordChangeRequired: false }).pipe(delay(150));
   }
 
+  changePassword(): Observable<void> {
+    return of(undefined).pipe(delay(150));
+  }
+
   transactions(_token: string, f: TransactionFilters, page: number, size: number): Observable<TransactionPage> {
     const fromMs = f.from ? Date.parse(f.from + 'T00:00:00Z') : -Infinity;
     const toMs = f.to ? Date.parse(f.to + 'T00:00:00Z') + 86_400_000 : Infinity;

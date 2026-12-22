@@ -15,6 +15,16 @@ export class HttpMerchantApi extends MerchantApi {
       .pipe(timeout(environment.httpTimeoutMs), catchError((e) => throwError(() => toError(e, true))));
   }
 
+  changePassword(token: string, currentPassword: string, newPassword: string): Observable<void> {
+    return this.http
+      .post<void>(
+        `${environment.apiBaseUrl}/auth/change-password`,
+        { currentPassword, newPassword },
+        { headers: new HttpHeaders({ Authorization: `Bearer ${token}` }) },
+      )
+      .pipe(timeout(environment.httpTimeoutMs), catchError((e) => throwError(() => toError(e, false))));
+  }
+
   transactions(token: string, filters: TransactionFilters, page: number, size: number): Observable<TransactionPage> {
     let params = new HttpParams().set('page', page).set('size', size);
     if (filters.status) params = params.set('status', filters.status);
@@ -41,7 +51,9 @@ export class HttpMerchantApi extends MerchantApi {
 
 function toError(e: unknown, login: boolean): MerchantApiError {
   if (e instanceof HttpErrorResponse) {
+    if (login && e.status === 403 && e.error?.code === 'ACCOUNT_BLOCKED') return 'BLOCKED';
     if (login && (e.status === 400 || e.status === 401 || e.status === 403 || e.status === 423)) return 'INVALID_CREDENTIALS';
+    if (e.status === 400) return 'REJECTED';
     if (e.status === 401) return 'UNAUTHORIZED';
     if (e.status === 403) return 'FORBIDDEN';
     if (e.status === 404) return 'NOT_FOUND';

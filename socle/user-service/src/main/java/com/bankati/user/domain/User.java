@@ -101,8 +101,21 @@ public class User {
         this.mustChangePassword = false;
     }
 
+    /** Mot de passe oublié : un provisoire remplace l'ancien, à changer à la prochaine connexion. */
+    public void resetPassword(String temporaryPasswordHash) {
+        this.passwordHash = temporaryPasswordHash;
+        this.mustChangePassword = true;
+        this.failedLoginAttempts = 0;
+    }
+
     public void block() {
         this.status = UserStatus.BLOCKED;
+    }
+
+    /** Le compteur repart de zéro : sinon une seule erreur suffirait à bloquer de nouveau. */
+    public void unblock() {
+        this.status = UserStatus.ACTIVE;
+        this.failedLoginAttempts = 0;
     }
 
     public boolean isBlocked() {
