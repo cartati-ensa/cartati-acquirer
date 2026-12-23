@@ -18,17 +18,24 @@ PREPARED_AGAINST = {
     "switch": "1c2c9e38ad6df7934a566e08b7457227bffad6c2",
     "issuer": "d5104483b64f8b3edff7e8ea05c7649653b073ae",
 }
-# Re-vérification des interfaces publiées le 22/12/2026 sur main (routes uniquement, pas les
-# images déployées): acquirer d624db1, switch 53c020c, issuer 93a330a. Les endpoints utilisés par
-# les huit cas exécutables sont inchangés. La chaîne aval reversal/refund existe désormais (voir
-# BLOCKERS); les maillons manquants restent chez leurs responsables (acquéreur A: CFL-58; switch B:
-# CFL-41; B/C: CFL-61/CFL-62). Détail daté dans docs/cfl71-scenarios.md.
+# Re-vérification des interfaces publiées le 23/12/2026 sur main (routes uniquement, pas les
+# images déployées): acquirer ac8a096, switch 3745919, issuer fd01a79. Les endpoints des huit cas
+# déjà exécutables sont inchangés. NOUVEAU: le timeout/annulation automatique est désormais livré
+# côté switch B (CFL-41) et pilotable via la route encadrant de la Gateway A (CFL-43,
+# PUT/DELETE /api/v1/admin/failure-mode, ADMIN): le cas timeout_reversal devient exécutable dans un
+# créneau coordonné. Restent bloqués: banque indisponible (CFL-41 livré mais mode BANQUE_INDISPONIBLE
+# renvoie 503 sans reversal -> attendu à arbitrer), remboursements (acquéreur A: CFL-58), réconciliation
+# (CFL-61 côté B expose un déclencheur interne POST /api/v1/admin/settlements non exposé par la Gateway;
+# la réconciliation CFL-62 côté émetteur C reste à faire). Détail daté dans docs/cfl71-scenarios.md.
+# Aucune panne déclenchée dans cette préparation.
 REVERIFIED_AGAINST = {
-    "date": "2026-12-22",
-    "acquirer": "d624db1",
-    "switch": "53c020c",
-    "issuer": "93a330a",
+    "date": "2026-12-23",
+    "acquirer": "ac8a096",
+    "switch": "3745919",
+    "issuer": "fd01a79",
 }
+# CFL-43 (Gateway A) : route encadrant vers le mode panne du switch, protégée par rôle ADMIN.
+FAULT_MODE_PATH = "/api/v1/admin/failure-mode"
 # Aucun endpoint manquant n'est simulé en mode réel.
 CASES = (
     ("accepted", "Paiement accepté", "201 EN_ATTENTE; OTP 200 AUTORISEE; capture 200 CAPTUREE; débit unique"),
@@ -39,18 +46,17 @@ CASES = (
     ("invalid_otp", "OTP invalide", "2 OTP: 200 EN_ATTENTE sans refus; 3e: 200 REFUSEE / OTP_INVALIDE; réservation libérée"),
     ("fraud", "Suspicion de fraude (CVV invalide)", "201 REFUSEE / SUSPICION_FRAUDE; aucun mouvement"),
     ("bank_unavailable", "Banque indisponible", "A→B cible: 200 ANNULEE / BANQUE_INDISPONIBLE après reversal; aucune réservation résiduelle"),
-    ("timeout_reversal", "Timeout puis annulation automatique", "B→C > 5 s; reversal; ANNULEE / BANQUE_INDISPONIBLE; aucun débit"),
+    ("timeout_reversal", "Timeout puis annulation automatique", "Mode BANQUE_LENTE (CFL-43): B expire à 5 s, reversal auto; A 201 ANNULEE / BANQUE_INDISPONIBLE; C ANNULEE; aucun débit; réservation libérée"),
     ("duplicate", "Demande en doublon", "2 créations identiques: 201, même réponse et transactionId; une réservation; capture rejouée sans double débit"),
     ("full_refund", "Remboursement total", "B→C: 200 SUCCESS; A→B: 200 ACCEPTE / REMBOURSEE; cumul = capturé; crédit exact"),
     ("partial_refund", "Remboursement partiel", "B→C: 200 SUCCESS; A→B: 200 ACCEPTE / CAPTUREE; cumul < capturé; crédit exact"),
     ("missing_reconciliation", "Transaction manquante en réconciliation", "Transaction manquante signalée avec transactionId; format/API encore à livrer"),
 )
 BLOCKERS = {
-    "bank_unavailable": "CFL-41 (switch B): déclencheur de panne ciblé et annulation automatique à livrer côté B. Reversal C (CFL-49) et relais B cancel (CFL-69) fusionnés, mais B répond 503 SERVICE_UNAVAILABLE; aucune panne déclenchée.",
-    "timeout_reversal": "CFL-41 (switch B): timeout contrôlé et annulation automatique à livrer côté B. Reversal C (CFL-49) et relais B cancel (CFL-69) disponibles mais non déclenchés automatiquement; aucune latence ou panne injectée.",
+    "bank_unavailable": "CFL-41 (switch B) livré, mais le mode BANQUE_INDISPONIBLE lève une erreur immédiate (rien n'est envoyé à C) et A traduit en 503 SWITCH_UNAVAILABLE: pas de reversal ni d'ANNULEE. L'attendu « ANNULEE après reversal » correspond au timeout (couvert par timeout_reversal); l'attendu propre de ce cas doit être arbitré collectivement avant exécution.",
     "full_refund": "CFL-58 (acquéreur A): route de remboursement commerçant absente chez A. Relais B refunds (CFL-69) et fournisseur C refunds (CFL-50) fusionnés, mais ne prouvent pas A→B→C sans l'entrée A.",
     "partial_refund": "CFL-58 (acquéreur A): route de remboursement commerçant absente chez A; ne pas appeler directement B ou C pour déclarer le cas complet.",
-    "missing_reconciliation": "CFL-61 (switch B)/CFL-62 (issuer C): compensation et réconciliation indisponibles dans les sources examinées; aucun endpoint inventé, aucun SQL destructif.",
+    "missing_reconciliation": "CFL-62 (émetteur C) à faire: aucun endpoint/batch de réconciliation (détection d'écart) côté C dans les sources examinées. CFL-61 (switch B) expose bien POST /api/v1/admin/settlements (déclenche la compensation, envoi Kafka) mais c'est une route INTERNE délibérément non exposée par la Gateway: hors de portée de ce runner, et déclencher la compensation n'est pas réconcilier. Aucun endpoint inventé, aucun SQL destructif.",
 }
 CODES = {"SOLDE_INSUFFISANT", "CARTE_BLOQUEE", "CARTE_EXPIREE", "PLAFOND_DEPASSE",
          "OTP_INVALIDE", "SUSPICION_FRAUDE", "BANQUE_INDISPONIBLE"}
@@ -117,6 +123,8 @@ def validate_config(config):
             "merchantId invalide.")
     require(config.get("exclusiveUseConfirmed") is True, "Réserver les fixtures: exclusiveUseConfirmed doit être true.")
     require(config.get("merchantBindingConfirmed") is True, "Vérifier le rattachement commerçant: merchantBindingConfirmed doit être true.")
+    # Garde du mode panne (CFL-43): global au switch, donc opt-in explicite par créneau coordonné.
+    require(isinstance(config.get("faultModeSlotConfirmed", False), bool), "faultModeSlotConfirmed doit être un booléen.")
     credentials = config.get("credentials")
     require(isinstance(credentials, dict), "Identifiants privés requis.")
     for role in ("staff", "client", "merchant"):
@@ -168,7 +176,7 @@ class CurlTransport:
     def __init__(self, config):
         self.config = config
 
-    def request(self, service, method, path, token=None, body=None, transaction_id=None):
+    def request(self, service, method, path, token=None, body=None, transaction_id=None, expect_json=True):
         url = self.config["gatewayUrl" if service == "gateway" else "issuerUrl"].rstrip("/") + path
         options = ["silent", "show-error", "connect-timeout = 5", "max-time = 20",
                    'proto = "=http,https"', 'write-out = "\\n%{http_code}"',
@@ -193,7 +201,8 @@ class CurlTransport:
         try:
             raw, status = result.stdout.rsplit("\n", 1)
             status = int(status)
-            value = json.loads(raw) if raw else {}
+            # Les routes encadrant (CFL-43) répondent en texte: on ne retient que le code HTTP.
+            value = json.loads(raw) if (raw and expect_json) else {}
         except (ValueError, TypeError):
             raise CheckFailed("Réponse HTTP/JSON invalide; corps écarté des preuves.") from None
         require(isinstance(value, dict), "Réponse JSON objet attendue; corps écarté des preuves.")
@@ -224,7 +233,11 @@ class Report:
             lines.append("| " + " | ".join(str(row[k]).replace("|", "/").replace("\n", " ")
                          for k in ("scenario", "expected", "result", "reason")) + " |")
         lines += ["", "Les contrôles détaillés attendu/obtenu sont dans results.json.",
-                  "Aucun reset automatique: conserver les identifiants et contrôler toute transaction interrompue.", ""]
+                  "Aucun reset automatique: conserver les identifiants et contrôler toute transaction interrompue."]
+        if self.data.get("faultModeCleanupConfirmed") is False:
+            lines += ["", "**ALERTE: désactivation du mode panne NON confirmée.** Arrêter la panne "
+                      "manuellement (DELETE " + FAULT_MODE_PATH + ") et vérifier mode=null avant toute suite."]
+        lines.append("")
         for name, content in (("results.json", json.dumps(self.data, ensure_ascii=False, indent=2) + "\n"),
                               ("results.md", "\n".join(lines))):
             tmp = self.directory / (name + ".tmp")
@@ -234,6 +247,9 @@ class Report:
             tmp.replace(self.directory / name)
 
     def exit_code(self):
+        # Un mode panne laissé actif sans confirmation ne peut jamais produire une sortie de succès.
+        if self.data.get("faultModeCleanupConfirmed") is False:
+            return 1
         states = [row["result"] for row in self.data["cases"]]
         return 1 if "ECHEC" in states else (0 if all(x == "REUSSI" for x in states) else 2)
 
@@ -243,6 +259,8 @@ class Runner:
         self.config, self.transport, self.report = config, transport, report
         self.tokens = {}
         self.client_id = None
+        self.staff_role = None
+        self.fault_active = False
         self.row = None
 
     def check(self, label, expected, obtained):
@@ -269,6 +287,8 @@ class Runner:
             self.tokens[role] = token
             if role == "client":
                 self.client_id = response.get("userId")
+            if role == "staff":
+                self.staff_role = actual_role
         status, _ = self.transport.request("gateway", "GET", "/api/transactions?size=1", self.tokens["merchant"])
         if status != 200:
             raise Blocked("Espace commerçant inaccessible: vérifier le rattachement existant; aucun rattachement créé.")
@@ -299,6 +319,70 @@ class Runner:
         self.check("solde et réservation C", {"balanceCents": before["balanceCents"] - debit,
                    "reservedBalanceCents": before["reservedBalanceCents"] + reservation}, after)
 
+    def activate_fault(self, mode):
+        """CFL-43: active une panne ciblée via la Gateway (ADMIN). Opt-in explicite car globale au switch."""
+        if self.staff_role != "ADMIN":
+            raise Blocked("Le mode panne exige un encadrant ADMIN; aucune panne déclenchée.")
+        if self.config.get("faultModeSlotConfirmed") is not True:
+            raise Blocked("Créneau panne non confirmé (faultModeSlotConfirmed=true requis); aucune panne déclenchée.")
+        # Ne jamais toucher une panne qu'on n'a pas créée: on exige l'absence de panne avant d'activer.
+        status, value = self.transport.request("gateway", "GET", FAULT_MODE_PATH, self.tokens.get("staff"))
+        require(status == 200, "État du mode panne illisible; aucune panne déclenchée.")
+        require(value.get("mode") is None, "Une panne est déjà active côté switch: l'arrêter avant d'exécuter ce cas.")
+        # On marque la panne possiblement active AVANT le PUT: une réponse perdue peut l'avoir activée
+        # côté switch sans qu'on le sache, et il faut alors tenter malgré tout la désactivation.
+        self.fault_active = True
+        self.report.save()
+        status, _ = self.transport.request("gateway", "PUT", FAULT_MODE_PATH + "?mode=" + mode,
+                                           self.tokens.get("staff"), expect_json=False)
+        require(status == 200, "Activation du mode panne refusée (voir désactivation); aucun paiement attendu.")
+
+    def deactivate_fault(self):
+        """Désactivation au mieux, jamais présentée comme garantie: on confirme le retour à mode=null par
+        un GET. Toute désactivation non confirmée (réseau en échec, mode encore actif) reste explicite dans
+        le résultat (faultModeCleanupConfirmed=false) et doit être traitée manuellement; un arrêt brutal
+        n'exécute même pas ce nettoyage."""
+        if not self.fault_active:
+            return
+        confirmed = False
+        try:
+            status, _ = self.transport.request("gateway", "DELETE", FAULT_MODE_PATH,
+                                                self.tokens.get("staff"), expect_json=False)
+            if status == 200:
+                check, value = self.transport.request("gateway", "GET", FAULT_MODE_PATH, self.tokens.get("staff"))
+                confirmed = check == 200 and value.get("mode") is None
+        except CheckFailed:
+            confirmed = False
+        if confirmed:
+            self.fault_active = False
+            return
+        # Nettoyage incertain: on le consigne dans les preuves et on alerte sans prétendre l'avoir réussi.
+        self.report.data["faultModeCleanupConfirmed"] = False
+        self.report.save()
+        print("ALERTE: désactivation du mode panne NON confirmée (mode != null ou réseau en échec). "
+              "Arrêter la panne manuellement: DELETE " + FAULT_MODE_PATH + " puis vérifier mode=null.",
+              file=sys.stderr)
+
+    def run_timeout_reversal(self, item, before, body):
+        """Cas 9: panne BANQUE_LENTE -> timeout B (5 s) -> reversal auto -> A 201 ANNULEE / BANQUE_INDISPONIBLE."""
+        self.activate_fault("BANQUE_LENTE")
+        try:
+            response = self.call("gateway", "POST", "/api/transactions", 201, body=body)
+            transaction_id = public_decision(response).get("transactionId")
+            require(transaction_id is not None, "transactionId UUID absent de la création; conserver orderReference.")
+            self.row["transactionId"] = transaction_id
+            self.report.save()
+            self.decision(response, "ANNULEE", "BANQUE_INDISPONIBLE", transaction_id=transaction_id)
+        finally:
+            self.deactivate_fault()
+        # L'annulation automatique côté B/C est synchrone avant la réponse à A: état et soldes relus ensuite.
+        self.issuer_state(transaction_id, "ANNULEE")
+        self.balances(item, before)
+        # Même si le parcours A/C est correct, un mode panne non désactivé de façon confirmée interdit
+        # de déclarer le cas REUSSI: on le marque en échec pour forcer un contrôle manuel.
+        require(not self.fault_active,
+                "Parcours vérifié mais mode panne non désactivé de façon confirmée: cas non validé, arrêter la panne manuellement.")
+
     def run_case(self, key):
         item = fixture(self.config, key)
         # Les contrôles de préconditions ont lieu avant le premier POST de paiement.
@@ -320,6 +404,9 @@ class Runner:
         body = {"merchantId": self.config["merchantId"], "orderReference": order,
                 "amountCents": amount, "currency": "MAD", "cardNumber": item["cardNumber"],
                 "expiryMonth": item["expiryMonth"], "expiryYear": item["expiryYear"], "cvv": cvv}
+        if key == "timeout_reversal":
+            self.run_timeout_reversal(item, before, body)
+            return
         response = self.call("gateway", "POST", "/api/transactions", 201, body=body)
         transaction_id = public_decision(response).get("transactionId")
         require(transaction_id is not None, "transactionId UUID absent de la création; conserver orderReference.")
@@ -372,20 +459,25 @@ class Runner:
                     row.update(result="BLOQUE", reason=str(error))
             self.report.save()
             return
-        stopped = False
-        for row in self.report.data["cases"]:
-            self.row = row
-            if row["id"] in BLOCKERS or stopped:
-                continue
-            try:
-                self.run_case(row["id"])
-                row.update(result="REUSSI", reason="HTTP, états A/C et effets financiers vérifiés pendant cette exécution.")
-            except Blocked as error:
-                row.update(result="BLOQUE", reason=str(error))
-            except (CheckFailed, KeyboardInterrupt) as error:
-                row.update(result="ECHEC", reason=str(error) if isinstance(error, CheckFailed) else "Interruption opérateur.")
-                stopped = True
-            self.report.save()
+        try:
+            stopped = False
+            for row in self.report.data["cases"]:
+                self.row = row
+                if row["id"] in BLOCKERS or stopped:
+                    continue
+                try:
+                    self.run_case(row["id"])
+                    row.update(result="REUSSI", reason="HTTP, états A/C et effets financiers vérifiés pendant cette exécution.")
+                except Blocked as error:
+                    row.update(result="BLOQUE", reason=str(error))
+                except (CheckFailed, KeyboardInterrupt) as error:
+                    row.update(result="ECHEC", reason=str(error) if isinstance(error, CheckFailed) else "Interruption opérateur.")
+                    stopped = True
+                self.report.save()
+        finally:
+            # Dernier recours au mieux: nouvelle tentative de désactivation si une panne reste marquée
+            # active. Un arrêt brutal (kill, coupure) n'exécute pas ce bloc: la panne peut rester active.
+            self.deactivate_fault()
 
 
 def main(argv=None):

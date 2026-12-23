@@ -17,6 +17,7 @@ def config():
     result = {"gatewayUrl": "http://127.0.0.1:8080", "issuerUrl": "http://cartati-issuer:8085",
               "issuerTransport": "docker-curl", "dockerNetwork": "cartati_cartati-network",
               "merchantId": "test-merchant", "exclusiveUseConfirmed": True, "merchantBindingConfirmed": True,
+              "faultModeSlotConfirmed": True,
               "credentials": {role: {"phoneNumber": role + "-private-login", "password": "secret-password"}
                               for role in ("staff", "client", "merchant")}, "fixtures": {}}
     for index, (key, _, _) in enumerate(cfl71.CASES):
@@ -32,21 +33,32 @@ def config():
 
 class MemoryTransport:
     """Petit fournisseur contractuel: sert à éprouver le runner, pas le produit CARTATI."""
-    def __init__(self, conf, double_reserve=False, double_capture=False, creation_http=201):
+    def __init__(self, conf, double_reserve=False, double_capture=False, creation_http=201, staff_role="ADMIN"):
         self.conf = conf
         self.calls, self.orders, self.transactions = [], {}, {}
         self.double_reserve, self.double_capture, self.creation_http = double_reserve, double_capture, creation_http
         self.balances = {key: [500 if key == "insufficient_funds" else 10000, 0] for key in conf["fixtures"]}
         self.otp = "654321"
+        self.staff_role = staff_role
+        self.fault = None
 
-    def request(self, service, method, path, token=None, body=None, transaction_id=None):
+    def request(self, service, method, path, token=None, body=None, transaction_id=None, expect_json=True):
         self.calls.append((service, method, path))
         if path == "/api/auth/login":
             role = body["phoneNumber"].split("-")[0]
-            return 200, {"token": "jwt-private-" + role, "role": {"staff": "ADMIN", "client": "CLIENT", "merchant": "MERCHANT"}[role],
+            return 200, {"token": "jwt-private-" + role, "role": {"staff": self.staff_role, "client": "CLIENT", "merchant": "MERCHANT"}[role],
                          "userId": "client-id", "passwordChangeRequired": False}
         if path == "/api/transactions?size=1":
             return 200, {"content": []}
+        if path.startswith(cfl71.FAULT_MODE_PATH):
+            if method == "GET":
+                return 200, {"mode": self.fault}
+            if method == "PUT":
+                self.fault = path.split("mode=", 1)[1]
+                return 200, {}
+            if method == "DELETE":
+                self.fault = None
+                return 200, {}
         if path.startswith("/api/issuer/accounts/"):
             key = next(k for k, item in self.conf["fixtures"].items() if path.endswith(item["accountNumber"]))
             balance, reserved = self.balances[key]
@@ -59,6 +71,14 @@ class MemoryTransport:
                     self.balances[key][1] += body["amountCents"]
                 return self.creation_http, copy.deepcopy(self.transactions[self.orders[order]]["response"])
             tx = str(uuid.uuid5(uuid.NAMESPACE_URL, order))
+            if key == "timeout_reversal" and self.fault == "BANQUE_LENTE":
+                # B expire puis annule: C réserve et libère aussitôt (effet net nul côté soldes).
+                response = {"transactionId": tx, "status": "ANNULEE", "refusalCode": "BANQUE_INDISPONIBLE",
+                            "otpRequired": False, "amountCents": body["amountCents"], "currency": "MAD",
+                            "message": "private-upstream-message", "maskedPan": "private-pan-value"}
+                self.transactions[tx] = {"response": response, "key": key, "attempts": 0}
+                self.orders[order] = tx
+                return self.creation_http, copy.deepcopy(response)
             code = cfl71.REFUSALS.get(key)
             response = {"transactionId": tx, "status": "REFUSEE" if code else "EN_ATTENTE", "refusalCode": code,
                         "otpRequired": code is None, "amountCents": body["amountCents"], "currency": "MAD",
@@ -77,7 +97,9 @@ class MemoryTransport:
             if path.endswith("/otp"):
                 return 200, {"otp": self.otp}
             value = copy.deepcopy(response)
-            value["declineCode"] = value.pop("refusalCode")
+            refusal = value.pop("refusalCode", None)
+            # Après reversal, l'autorisation C est ANNULEE sans declineCode (contrat réel).
+            value["declineCode"] = None if key == "timeout_reversal" else refusal
             return 200, value
         if path.endswith("/otp"):
             entry["attempts"] += 1
@@ -116,16 +138,20 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(cfl71.main(["--output", str(target)]), 2)
         rows = json.loads((target / "results.json").read_text())["cases"]
         self.assertEqual(len(rows), 13)
-        self.assertEqual(sum(row["result"] == "BLOQUE" for row in rows), 5)
+        self.assertEqual(sum(row["result"] == "BLOQUE" for row in rows), 4)
         self.assertFalse(any(row["result"] == "REUSSI" for row in rows))
 
     def test_supported_cases_check_effects_but_full_suite_stays_incomplete(self):
         report, transport = self.run_memory()
-        self.assertEqual(sum(row["result"] == "REUSSI" for row in report.data["cases"]), 8)
+        self.assertEqual(sum(row["result"] == "REUSSI" for row in report.data["cases"]), 9)
         self.assertEqual(report.exit_code(), 2)
         self.assertEqual(transport.balances["invalid_otp"], [10000, 0])
         self.assertEqual(transport.balances["duplicate"], [9000, 0])
-        self.assertFalse(any("refund" in path or "reversal" in path for _, _, path in transport.calls))
+        self.assertEqual(transport.balances["timeout_reversal"], [10000, 0])
+        # Le runner ne déclenche jamais lui-même refund/reversal/cancel: B gère l'annulation en interne.
+        operations = ("/refunds", "/reversals", "/cancel")
+        self.assertFalse(any(path.endswith(op) for op in operations for _, _, path in transport.calls))
+        self.assertIsNone(transport.fault)
 
     def test_second_reservation_is_detected(self):
         report, _ = self.run_memory(MemoryTransport(self.conf, double_reserve=True))
@@ -158,7 +184,7 @@ class RunnerTests(unittest.TestCase):
                         body.pop(key)
                 return status, body
         report, _ = self.run_memory(NoNullableCode(self.conf))
-        self.assertEqual(sum(row["result"] == "REUSSI" for row in report.data["cases"]), 8)
+        self.assertEqual(sum(row["result"] == "REUSSI" for row in report.data["cases"]), 9)
 
     def test_http_200_on_creation_fails_and_stops_later_payments(self):
         report, transport = self.run_memory(MemoryTransport(self.conf, creation_http=200))
@@ -255,12 +281,91 @@ class RunnerTests(unittest.TestCase):
             cfl71.fixture(self.conf, "expired_card")
 
     def test_each_blocker_reason_names_its_remaining_prerequisite(self):
-        prerequisites = {"bank_unavailable": "CFL-41", "timeout_reversal": "CFL-41",
+        prerequisites = {"bank_unavailable": "CFL-41",
                          "full_refund": "CFL-58", "partial_refund": "CFL-58",
-                         "missing_reconciliation": "CFL-61"}
+                         "missing_reconciliation": "CFL-62"}
         self.assertEqual(set(cfl71.BLOCKERS), set(prerequisites))
         for key, ticket in prerequisites.items():
             self.assertIn(ticket, cfl71.BLOCKERS[key])
+
+    def timeout_row(self, report):
+        return next(row for row in report.data["cases"] if row["id"] == "timeout_reversal")
+
+    def test_timeout_reversal_triggers_then_clears_the_fault_without_moving_funds(self):
+        report, transport = self.run_memory()
+        self.assertEqual(self.timeout_row(report)["result"], "REUSSI")
+        fault_methods = [method for _, method, path in transport.calls if cfl71.FAULT_MODE_PATH in path]
+        self.assertIn("PUT", fault_methods)
+        self.assertIn("DELETE", fault_methods)
+        self.assertTrue(any(path.endswith("mode=BANQUE_LENTE")
+                            for _, method, path in transport.calls if method == "PUT"))
+        # Retour à mode=null confirmé: aucun drapeau de nettoyage non confirmé.
+        self.assertIsNone(transport.fault)
+        self.assertNotEqual(report.data.get("faultModeCleanupConfirmed"), False)
+        self.assertEqual(transport.balances["timeout_reversal"], [10000, 0])
+
+    def test_timeout_reversal_blocked_without_admin_and_no_fault_injected(self):
+        report, transport = self.run_memory(MemoryTransport(self.conf, staff_role="AGENT"))
+        self.assertEqual(self.timeout_row(report)["result"], "BLOQUE")
+        self.assertIn("ADMIN", self.timeout_row(report)["reason"])
+        self.assertFalse(any(method == "PUT" for _, method, path in transport.calls if cfl71.FAULT_MODE_PATH in path))
+
+    def test_timeout_reversal_blocked_when_slot_not_confirmed(self):
+        self.conf["faultModeSlotConfirmed"] = False
+        report, transport = self.run_memory()
+        self.assertEqual(self.timeout_row(report)["result"], "BLOQUE")
+        self.assertFalse(any("PUT" == method for _, method, path in transport.calls if cfl71.FAULT_MODE_PATH in path))
+
+    def test_fault_is_cleared_even_when_the_annulee_check_fails(self):
+        class WrongReversal(MemoryTransport):
+            def request(self, *args, **kwargs):
+                status, body = super().request(*args, **kwargs)
+                if body.get("status") == "ANNULEE":
+                    body["status"] = "AUTORISEE"  # décision inattendue pendant la fenêtre de panne
+                return status, body
+        report, transport = self.run_memory(WrongReversal(self.conf))
+        self.assertEqual(self.timeout_row(report)["result"], "ECHEC")
+        self.assertIsNone(transport.fault)
+        self.assertNotEqual(report.data.get("faultModeCleanupConfirmed"), False)
+        self.assertTrue(any(method == "DELETE" for _, method, path in transport.calls if cfl71.FAULT_MODE_PATH in path))
+
+    def test_a_preexisting_fault_stops_and_is_never_touched(self):
+        class PreexistingFault(MemoryTransport):
+            def __init__(self, *a, **k):
+                super().__init__(*a, **k)
+                self.fault = "BANQUE_LENTE"  # panne d'un tiers déjà active
+        report, transport = self.run_memory(PreexistingFault(self.conf))
+        self.assertEqual(self.timeout_row(report)["result"], "ECHEC")
+        self.assertEqual(transport.fault, "BANQUE_LENTE")  # on ne désactive pas une panne qu'on n'a pas créée
+        self.assertFalse(any(method in ("PUT", "DELETE")
+                             for _, method, path in transport.calls if cfl71.FAULT_MODE_PATH in path))
+
+    def test_a_lost_put_response_still_triggers_a_deactivation_attempt(self):
+        class LostPut(MemoryTransport):
+            def request(self, service, method, path, *a, **k):
+                if method == "PUT" and cfl71.FAULT_MODE_PATH in path:
+                    self.calls.append((service, method, path))
+                    raise cfl71.CheckFailed("Transport interrompu; réponse PUT perdue")
+                return super().request(service, method, path, *a, **k)
+        report, transport = self.run_memory(LostPut(self.conf))
+        self.assertEqual(self.timeout_row(report)["result"], "ECHEC")
+        self.assertTrue(any(method == "DELETE" for _, method, path in transport.calls if cfl71.FAULT_MODE_PATH in path))
+
+    def test_a_failed_delete_is_reported_as_unconfirmed_and_not_claimed_clean(self):
+        class BrokenDelete(MemoryTransport):
+            def request(self, service, method, path, *a, **k):
+                if method == "DELETE" and cfl71.FAULT_MODE_PATH in path:
+                    self.calls.append((service, method, path))
+                    return 503, {}  # désactivation en échec
+                return super().request(service, method, path, *a, **k)
+        report, transport = self.run_memory(BrokenDelete(self.conf))
+        self.assertIs(report.data.get("faultModeCleanupConfirmed"), False)
+        self.assertEqual(transport.fault, "BANQUE_LENTE")  # panne laissée active, non masquée
+        # Jamais REUSSI et sortie d'échec malgré un parcours A/C correct.
+        self.assertEqual(self.timeout_row(report)["result"], "ECHEC")
+        self.assertEqual(report.exit_code(), 1)
+        evidence = (report.directory / "results.md").read_text()
+        self.assertIn("NON confirmée", evidence)
 
     def test_report_records_reverified_interfaces_without_claiming_deployment(self):
         report = cfl71.Report(Path(self.temp.name) / "plan")
