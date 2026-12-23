@@ -3,6 +3,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MerchantApi } from '../../core/merchant-api';
 import { MerchantApiError, TransactionFilters, TransactionPage } from '../../core/merchant-space.models';
+import { MerchantView, loadSession, saveSession } from '../../core/merchant-session';
 import { formatMad } from '../../core/money';
 import { DeclineCode, TransactionStatus } from '../../core/payment.models';
 import { Terminal } from '../terminal/terminal';
@@ -29,7 +30,7 @@ const REFUSAL_LABELS: Record<DeclineCode, string> = {
 };
 
 /**
- * CFL-57 : espace commerçant. Le jeton reste en mémoire (perdu au rechargement de la page, volontairement) ;
+ * CFL-57 : espace commerçant. La session vit dans l'onglet : gardée au rechargement, perdue à la fermeture ;
  * l'API ne renvoie que les transactions du commerçant rattaché au compte, numéros de carte masqués.
  */
 @Component({
@@ -45,7 +46,7 @@ export class MerchantSpace {
   protected readonly formatMad = formatMad;
   protected readonly statuses = Object.keys(STATUS_LABELS) as TransactionStatus[];
 
-  protected readonly view = signal<'terminal' | 'list'>('list');
+  protected readonly view = signal<MerchantView>('list');
   protected readonly token = signal<string | null>(null);
   protected readonly loginError = signal<string | null>(null);
   protected readonly loading = signal(false);
@@ -76,6 +77,17 @@ export class MerchantSpace {
   });
 
   private page = 0;
+
+  constructor() {
+    const saved = loadSession();
+    if (saved) {
+      this.token.set(saved.token);
+      this.view.set(saved.view);
+      if (saved.view === 'list') {
+        this.load();
+      }
+    }
+  }
 
   protected statusLabel(status: TransactionStatus): string {
     return STATUS_LABELS[status] ?? status;
@@ -111,6 +123,7 @@ export class MerchantSpace {
           return;
         }
         this.token.set(res.token);
+        saveSession({ token: res.token, view: 'list' });
         this.page = 0;
         this.load();
       },
@@ -157,8 +170,9 @@ export class MerchantSpace {
   }
 
   /** La liste est relue à chaque retour : le terminal vient peut-être d'encaisser. */
-  protected show(view: 'terminal' | 'list'): void {
+  protected show(view: MerchantView): void {
     this.view.set(view);
+    saveSession({ token: this.token()!, view });
     if (view === 'list') {
       this.load();
     }
@@ -221,6 +235,7 @@ export class MerchantSpace {
   protected logout(message: string | null = null): void {
     this.view.set('list');
     this.token.set(null);
+    saveSession(null);
     this.result.set(null);
     this.captureMessage.set(null);
     this.listError.set(null);

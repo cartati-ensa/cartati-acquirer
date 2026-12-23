@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { Observable, of, throwError } from 'rxjs';
 import { MerchantApi } from '../../core/merchant-api';
+import { PaymentApi } from '../../core/payment-api';
 import { LoginResult, MerchantApiError, MerchantTransaction, TransactionFilters, TransactionPage } from '../../core/merchant-space.models';
 import { MerchantSpace } from './merchant';
 
@@ -58,9 +59,12 @@ describe('Espace commerçant (CFL-57)', () => {
   let el: HTMLElement;
   let api: FakeMerchantApi;
 
+  afterEach(() => sessionStorage.clear());
+
   beforeEach(() => {
+    sessionStorage.clear();
     api = new FakeMerchantApi();
-    TestBed.configureTestingModule({ imports: [MerchantSpace], providers: [{ provide: MerchantApi, useValue: api }] });
+    TestBed.configureTestingModule({ imports: [MerchantSpace], providers: [{ provide: MerchantApi, useValue: api }, { provide: PaymentApi, useValue: {} }] });
     fixture = TestBed.createComponent(MerchantSpace);
     el = fixture.nativeElement;
     fixture.detectChanges();
@@ -90,6 +94,36 @@ describe('Espace commerçant (CFL-57)', () => {
     expect(rows[0].textContent).toContain('Acceptée');
     expect(rows[1].textContent).toContain('Solde insuffisant');
     expect(el.querySelector('[data-testid="m-count"]')!.textContent).toContain('12 transactions');
+  }));
+
+  const reload = () => {
+    fixture.destroy();
+    fixture = TestBed.createComponent(MerchantSpace);
+    el = fixture.nativeElement;
+    fixture.detectChanges();
+  };
+
+  it('recharger la page garde la session et l’onglet ouvert ; se déconnecter l’efface', fakeAsync(() => {
+    login();
+    reload();
+    expect(el.querySelectorAll('[data-testid="m-row"]').length).toBe(2);
+    expect(api.calls[api.calls.length - 1].token).toBe('jwt');
+
+    el.querySelector<HTMLButtonElement>('[data-testid="m-terminal"]')!.click();
+    fixture.detectChanges();
+    reload();
+    expect(el.querySelector('app-terminal')).not.toBeNull();
+
+    el.querySelector<HTMLButtonElement>('[data-testid="m-logout"]')!.click();
+    reload();
+    expect(el.querySelector('[data-testid="m-login"]')).not.toBeNull();
+  }));
+
+  it('une session expirée n’est pas reprise', fakeAsync(() => {
+    api.loginResult = { ...api.loginResult, token: `h.${btoa(JSON.stringify({ exp: Date.now() / 1000 - 5 }))}.s` };
+    login();
+    reload();
+    expect(el.querySelector('[data-testid="m-login"]')).not.toBeNull();
   }));
 
   it('filtres statut et dates transmis à l’API, retour en première page', fakeAsync(() => {
