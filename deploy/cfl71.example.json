@@ -6,6 +6,7 @@
   "merchantId": "A-RENSEIGNER",
   "exclusiveUseConfirmed": false,
   "merchantBindingConfirmed": false,
+  "faultModeSlotConfirmed": false,
   "credentials": {
     "staff": {"phoneNumber": "", "password": ""},
     "client": {"phoneNumber": "", "password": ""},
@@ -19,6 +20,7 @@
     "limit_exceeded": null,
     "invalid_otp": null,
     "fraud": null,
+    "timeout_reversal": null,
     "duplicate": null
   },
   "fixtureTemplate": {
