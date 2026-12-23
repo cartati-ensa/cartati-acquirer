@@ -1,7 +1,7 @@
 import { Observable, delay, of, throwError } from 'rxjs';
 import { MerchantApi } from './merchant-api';
-import { LoginResult, MerchantTransaction, TransactionFilters, TransactionPage } from './merchant-space.models';
-import { TransactionStatus } from './payment.models';
+import { LoginResult, MerchantTransaction, TerminalPayment, TransactionFilters, TransactionPage } from './merchant-space.models';
+import { DeclineCode, PaymentResult, TransactionStatus } from './payment.models';
 
 /** Mode démo (ng serve) : commerçant fictif, transactions générées dans le navigateur. */
 export class MockMerchantApi extends MerchantApi {
@@ -34,6 +34,25 @@ export class MockMerchantApi extends MerchantApi {
     if (t.status !== 'AUTORISEE') return throwError(() => 'CONFLICT');
     t.status = 'CAPTUREE';
     return of({ ...t }).pipe(delay(300));
+  }
+
+  /** Mêmes cartes de test que la boutique : 0036 solde insuffisant, 0044 bloquée, 0051 banque muette. */
+  payAtTerminal(_token: string, payment: TerminalPayment): Observable<PaymentResult> {
+    const pan = payment.cardNumber;
+    const declineCode: DeclineCode | null = pan.endsWith('0036') ? 'SOLDE_INSUFFISANT'
+      : pan.endsWith('0044') ? 'CARTE_BLOQUEE'
+      : pan.endsWith('0051') ? 'BANQUE_INDISPONIBLE' : null;
+    const status: TransactionStatus = !declineCode ? 'AUTORISEE' : pan.endsWith('0051') ? 'ANNULEE' : 'REFUSEE';
+    const result: PaymentResult = {
+      transactionId: crypto.randomUUID(), status, declineCode, otpRequired: false,
+      authorizationCode: declineCode ? null : 'K7M2QX',
+      maskedPan: `${pan.slice(0, 6)}******${pan.slice(-4)}`, amountCents: payment.amountCents,
+    };
+    this.data.unshift({
+      transactionId: result.transactionId, orderReference: payment.orderReference, amountCents: payment.amountCents,
+      currency: 'MAD', maskedPan: result.maskedPan, status, refusalCode: declineCode, createdAt: new Date().toISOString(),
+    });
+    return of(result).pipe(delay(1800));
   }
 }
 

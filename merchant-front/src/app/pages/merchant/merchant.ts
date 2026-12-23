@@ -5,6 +5,7 @@ import { MerchantApi } from '../../core/merchant-api';
 import { MerchantApiError, TransactionFilters, TransactionPage } from '../../core/merchant-space.models';
 import { formatMad } from '../../core/money';
 import { DeclineCode, TransactionStatus } from '../../core/payment.models';
+import { Terminal } from '../terminal/terminal';
 
 const PAGE_SIZE = 10;
 
@@ -33,7 +34,7 @@ const REFUSAL_LABELS: Record<DeclineCode, string> = {
  */
 @Component({
   selector: 'app-merchant-space',
-  imports: [ReactiveFormsModule, DatePipe],
+  imports: [ReactiveFormsModule, DatePipe, Terminal],
   templateUrl: './merchant.html',
   styleUrl: './merchant.scss',
 })
@@ -44,6 +45,7 @@ export class MerchantSpace {
   protected readonly formatMad = formatMad;
   protected readonly statuses = Object.keys(STATUS_LABELS) as TransactionStatus[];
 
+  protected readonly view = signal<'terminal' | 'list'>('list');
   protected readonly token = signal<string | null>(null);
   protected readonly loginError = signal<string | null>(null);
   protected readonly loading = signal(false);
@@ -154,6 +156,14 @@ export class MerchantSpace {
     });
   }
 
+  /** La liste est relue à chaque retour : le terminal vient peut-être d'encaisser. */
+  protected show(view: 'terminal' | 'list'): void {
+    this.view.set(view);
+    if (view === 'list') {
+      this.load();
+    }
+  }
+
   protected applyFilters(): void {
     this.page = 0;
     this.load();
@@ -209,6 +219,7 @@ export class MerchantSpace {
   }
 
   protected logout(message: string | null = null): void {
+    this.view.set('list');
     this.token.set(null);
     this.result.set(null);
     this.captureMessage.set(null);

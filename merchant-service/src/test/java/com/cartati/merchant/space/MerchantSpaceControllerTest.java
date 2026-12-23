@@ -226,4 +226,46 @@ class MerchantSpaceControllerTest {
                         .header("X-User-Id", merchantUser).header("X-User-Role", "MERCHANT"))
                 .andExpect(status().isConflict());
     }
+
+    // ── CFL-37 : terminal ─────────────────────────────────────────────────────
+
+    private static final String TERMINAL = "/api/transactions/terminal";
+    private static final String CARD_PRESENT = """
+            {"orderReference":"TPE-0001","amountCents":4500,"cardNumber":"4000001234561396","expiryMonth":9,"expiryYear":2030}
+            """;
+
+    @Test
+    void terminal_envoie_un_paiement_POS_sans_cvv_pour_le_commercant_connecte() throws Exception {
+        when(switchClient.authorize(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> {
+            com.cartati.merchant.client.dto.SwitchRequest sent = call.getArgument(0);
+            return new SwitchResponse(sent.transactionId(), "AUTORISEE", null, "A1B2C3", false, null, null,
+                    "400000******1396", 4500L, "MAD", Instant.now());
+        });
+
+        mockMvc.perform(post(TERMINAL).contentType(MediaType.APPLICATION_JSON).content(CARD_PRESENT)
+                        .header("X-User-Id", merchantUser).header("X-User-Role", "MERCHANT"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("AUTORISEE"))
+                .andExpect(jsonPath("$.merchantId").value("M-0001"))
+                .andExpect(jsonPath("$.authorizationCode").value("A1B2C3"));
+
+        var sent = org.mockito.ArgumentCaptor.forClass(com.cartati.merchant.client.dto.SwitchRequest.class);
+        verify(switchClient).authorize(sent.capture());
+        assertThat(sent.getValue().channel()).isEqualTo("POS");
+        assertThat(sent.getValue().merchant().terminalId()).isEqualTo("TPE-01");
+        assertThat(sent.getValue().card().cvv()).isNull();
+    }
+
+    /** Sans cela, n'importe qui paierait en ligne sans CVV ni code en se faisant passer pour un terminal. */
+    @Test
+    void terminal_reserve_au_commercant_connecte() throws Exception {
+        mockMvc.perform(post(TERMINAL).contentType(MediaType.APPLICATION_JSON).content(CARD_PRESENT))
+                .andExpect(status().isUnauthorized());
+        for (String role : new String[] {"CLIENT", "AGENT", "ADMIN"}) {
+            mockMvc.perform(post(TERMINAL).contentType(MediaType.APPLICATION_JSON).content(CARD_PRESENT)
+                            .header("X-User-Id", merchantUser).header("X-User-Role", role))
+                    .andExpect(status().isForbidden());
+        }
+        verify(switchClient, never()).authorize(org.mockito.ArgumentMatchers.any());
+    }
 }

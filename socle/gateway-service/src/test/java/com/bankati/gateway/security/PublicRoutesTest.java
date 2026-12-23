@@ -40,4 +40,10 @@ class PublicRoutesTest {
         assertThat(PublicRoutes.isPublic(HttpMethod.GET, "/api/users")).isFalse();
         assertThat(PublicRoutes.isPublic(HttpMethod.POST, "/api/transactions/pas-un-uuid/otp")).isFalse();
     }
+
+    /** CFL-37 : au terminal, ni CVV ni code. La route ne doit jamais devenir publique. */
+    @Test
+    void le_terminal_reste_protege() {
+        assertThat(PublicRoutes.isPublic(HttpMethod.POST, "/api/transactions/terminal")).isFalse();
+    }
 }

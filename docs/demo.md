@@ -45,6 +45,8 @@ le saisit dans la boutique, et l'émetteur autorise ou refuse. Tout le parcours 
 6. **Espace Agence** (CFL-72), facultatif : se connecter sur `/banque/` avec un administrateur ou un agent pour créer
    un client, ouvrir son compte et émettre sa carte à l'écran, à la place du script. Un compte bloqué après 5 erreurs
    se débloque dans l'onglet « Accès » (administrateur).
+7. **Mode panne** (CFL-43) : onglet « Pannes » de l'espace Agence (administrateur). Une panne reste active jusqu'à
+   ce qu'on l'arrête ou que le switch redémarre : vérifier qu'aucune n'est active avant de commencer.
 
 ## Parcours
 
@@ -70,6 +72,8 @@ le saisit dans la boutique, et l'émetteur autorise ou refuse. Tout le parcours 
 | 18 | Filtrer par statut « Refusée », puis par dates ; changer de page | Seules les transactions correspondantes ; pagination | CFL-57 |
 | 19 | `/commercant` avec le porteur de démo (rôle CLIENT) | « Ce compte n'est pas un compte commerçant » | CFL-57 |
 | 20 | `/commercant` : « Capturer » sur une transaction acceptée | Passe à « Capturée » ; plus de bouton ; un 2e clic est impossible | CFL-70, CFL-69, CFL-50 |
+| 21 | Espace commerçant, onglet **Terminal** : taper un montant, insérer la carte Normal | Accepté tout de suite, sans CVV ni code ; ticket imprimé, puis « Encaisser » | CFL-37 |
+| 22 | Même terminal, même carte avec une **date passée** (ex. 01/26) | Refusé par la banque, aucun montant débité | CFL-37, CFL-23 |
 
 ## Si quelque chose ne va pas
 

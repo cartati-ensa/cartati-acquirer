@@ -33,6 +33,10 @@ class FakeMerchantApi extends MerchantApi {
     return of({ ...t, status: 'CAPTUREE' });
   }
 
+  payAtTerminal(): Observable<never> {
+    throw new Error('non utilisé ici');
+  }
+
   changed: string[][] = [];
   changePassword(token: string, currentPassword: string, newPassword: string): Observable<void> {
     this.changed.push([token, currentPassword, newPassword]);

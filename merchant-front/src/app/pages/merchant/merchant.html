@@ -39,6 +39,18 @@
     <button type="submit" class="btn btn-block" [disabled]="loading()" data-testid="m-login">Se connecter</button>
   </form>
 } @else {
+  <div class="views">
+    <nav aria-label="Espace commerçant">
+      <button type="button" [attr.aria-current]="view() === 'list' ? 'page' : null" (click)="show('list')">Transactions</button>
+      <button type="button" [attr.aria-current]="view() === 'terminal' ? 'page' : null" (click)="show('terminal')"
+              data-testid="m-terminal">Terminal</button>
+    </nav>
+    <button type="button" class="link-button" (click)="logout()" data-testid="m-logout">Se déconnecter</button>
+  </div>
+
+  @if (view() === 'terminal') {
+    <app-terminal [token]="token()!" (expired)="logout('Session expirée, reconnectez-vous.')" />
+  } @else {
   <div class="toolbar">
     <form [formGroup]="filterForm" (ngSubmit)="applyFilters()" class="filters" novalidate>
       <label class="field">
@@ -63,7 +75,6 @@
         <button type="button" class="btn btn-small btn-secondary" (click)="clearFilters()">Effacer</button>
       </div>
     </form>
-    <button type="button" class="link-button" (click)="logout()" data-testid="m-logout">Se déconnecter</button>
   </div>
 
   @if (listError()) {
@@ -120,4 +131,5 @@
       </nav>
     }
   }
+}
 }

@@ -1,5 +1,7 @@
 package com.cartati.merchant.space;
 
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import com.cartati.merchant.transaction.TransactionStatus;
 import com.cartati.merchant.transaction.dto.TransactionResponse;
 import jakarta.validation.Valid;
@@ -55,6 +57,19 @@ public class MerchantSpaceController {
             @Valid @RequestBody(required = false) CaptureRequest request) {
         requireIdentity(userId, role);
         return service.capture(userId, role, transactionId, request == null ? null : request.amountCents());
+    }
+
+    /**
+     * CFL-37 : paiement au terminal. Réservé au commerçant connecté : la banque n'y demande ni CVV ni code,
+     * une route publique permettrait donc de contourner ces deux contrôles.
+     */
+    @PostMapping("/api/transactions/terminal")
+    public ResponseEntity<TransactionResponse> payAtTerminal(
+            @RequestHeader(value = USER_ID_HEADER, required = false) UUID userId,
+            @RequestHeader(value = USER_ROLE_HEADER, required = false) String role,
+            @Valid @RequestBody TerminalPaymentRequest request) {
+        requireIdentity(userId, role);
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.payAtTerminal(userId, role, request));
     }
 
     /** Rattache un utilisateur MERCHANT du socle à un commerçant (ADMIN uniquement). */

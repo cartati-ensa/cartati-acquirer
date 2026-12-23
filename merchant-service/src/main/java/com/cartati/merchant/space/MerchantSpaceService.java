@@ -1,5 +1,6 @@
 package com.cartati.merchant.space;
 
+import com.cartati.merchant.transaction.dto.CreateTransactionRequest;
 import com.cartati.merchant.transaction.Transaction;
 import com.cartati.merchant.transaction.TransactionNotFoundException;
 import com.cartati.merchant.transaction.TransactionRepository;
@@ -78,6 +79,13 @@ public class MerchantSpaceService {
                 .filter(t -> merchantId.equals(t.getMerchantId()))
                 .orElseThrow(() -> new TransactionNotFoundException(transactionId));
         return transactionService.capture(transactionId, amountCents);
+    }
+
+    /** CFL-37 : le commerçant vient du compte connecté, jamais de la requête. */
+    public TransactionResponse payAtTerminal(UUID userId, String role, TerminalPaymentRequest request) {
+        return transactionService.createAtTerminal(new CreateTransactionRequest(
+                merchantOf(userId, role), request.orderReference(), request.amountCents(), "MAD",
+                request.cardNumber(), request.expiryMonth(), request.expiryYear(), null));
     }
 
     private String merchantOf(UUID userId, String role) {

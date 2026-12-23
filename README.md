@@ -58,6 +58,7 @@ cartes masquées.
 |---|---|---|
 | `GET` | `/api/transactions?status=&from=AAAA-MM-JJ&to=AAAA-MM-JJ&page=0&size=20` | JWT MERCHANT (taille max 100) |
 | `POST` | `/api/transactions/{id}/capture` (corps facultatif `{"amountCents": …}`) | JWT MERCHANT : capture d'une transaction de **son** commerçant (CFL-70) |
+| `POST` | `/api/transactions/terminal` | JWT MERCHANT : paiement au terminal, canal `POS`, sans CVV ni code (CFL-37) |
 | `PUT` | `/api/merchants/{merchantId}/users/{userId}` | JWT ADMIN : rattache un utilisateur MERCHANT à un commerçant |
 
 **Espace Agence (CFL-72)**, écran `/banque/agence` d'Atlas Banque :

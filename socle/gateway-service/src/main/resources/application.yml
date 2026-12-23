@@ -32,6 +32,13 @@ spring:
           predicates:
             - Path=/api/issuer/cards
             - Method=POST
+        # CFL-43 : mode panne de l'encadrant. JWT requis, le switch exige le rôle ADMIN (X-User-Role).
+        # Ce chemin SEULEMENT : /api/v1/admin/settlements (CFL-61) ne vérifie pas le rôle et reste interne.
+        - id: switch-service-failure-mode
+          uri: lb://switch-service
+          predicates:
+            - Path=/api/v1/admin/failure-mode
+            - Method=GET,PUT,DELETE
         # CFL-36 : paiement en ligne (création, suivi, OTP). Accès public limité par PublicRoutes.
         - id: merchant-service-transactions
           uri: lb://merchant-service

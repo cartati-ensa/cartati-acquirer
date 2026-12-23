@@ -1,9 +1,13 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, throwError, timeout } from 'rxjs';
+import { Observable, catchError, map, throwError, timeout } from 'rxjs';
 import { environment } from '../../environments/environment';
+import { TransactionResponseDto, toResult } from './http-payment-api';
 import { MerchantApi } from './merchant-api';
-import { LoginResult, MerchantApiError, MerchantTransaction, TransactionFilters, TransactionPage } from './merchant-space.models';
+import {
+  LoginResult, MerchantApiError, MerchantTransaction, TerminalPayment, TransactionFilters, TransactionPage,
+} from './merchant-space.models';
+import { PaymentResult } from './payment.models';
 
 @Injectable()
 export class HttpMerchantApi extends MerchantApi {
@@ -46,6 +50,14 @@ export class HttpMerchantApi extends MerchantApi {
         { headers: new HttpHeaders({ Authorization: `Bearer ${token}` }) },
       )
       .pipe(timeout(environment.httpTimeoutMs), catchError((e) => throwError(() => toError(e, false))));
+  }
+
+  payAtTerminal(token: string, payment: TerminalPayment): Observable<PaymentResult> {
+    return this.http
+      .post<TransactionResponseDto>(`${environment.apiBaseUrl}/transactions/terminal`, payment, {
+        headers: new HttpHeaders({ Authorization: `Bearer ${token}` }),
+      })
+      .pipe(timeout(environment.httpTimeoutMs), map(toResult), catchError((e) => throwError(() => toError(e, false))));
   }
 }
 
