@@ -47,6 +47,10 @@ le saisit dans la boutique, et l'émetteur autorise ou refuse. Tout le parcours 
    se débloque dans l'onglet « Accès » (administrateur).
 7. **Mode panne** (CFL-43) : onglet « Pannes » de l'espace Agence (administrateur). Une panne reste active jusqu'à
    ce qu'on l'arrête ou que le switch redémarre : vérifier qu'aucune n'est active avant de commencer.
+   Après 3 échecs sur 5 paiements, le switch refuse sans appeler la banque : attendre 15 s après l'arrêt de la panne.
+8. **Réconciliation** (CFL-62) : onglet « Écarts » de l'espace Agence (administrateur). Pour avoir la journée en
+   cours sans attendre la nuit, sur la VM :
+   `docker run --rm --network cartati_cartati-network curlimages/curl -s -X POST "http://switch-service:8083/api/v1/admin/settlements?date=AAAA-MM-JJ"`
 
 ## Parcours
 

@@ -39,6 +39,12 @@ spring:
           predicates:
             - Path=/api/v1/admin/failure-mode
             - Method=GET,PUT,DELETE
+        # CFL-62 : onglet « Écarts » de l'espace Agence. Lecture seulement ; l'émetteur exige ADMIN ou AGENT.
+        - id: issuer-service-reconciliation
+          uri: lb://issuer-service
+          predicates:
+            - Path=/api/v1/reconciliation/files
+            - Method=GET
         # CFL-36 : paiement en ligne (création, suivi, OTP). Accès public limité par PublicRoutes.
         - id: merchant-service-transactions
           uri: lb://merchant-service
