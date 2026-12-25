@@ -5,7 +5,7 @@ import { environment } from '../../environments/environment';
 import { TransactionResponseDto, toResult } from './http-payment-api';
 import { MerchantApi } from './merchant-api';
 import {
-  LoginResult, MerchantApiError, MerchantTransaction, TerminalPayment, TransactionFilters, TransactionPage,
+  LoginResult, MerchantApiError, MerchantTransaction, PhonePayment, TerminalPayment, TransactionFilters, TransactionPage,
 } from './merchant-space.models';
 import { PaymentResult } from './payment.models';
 
@@ -73,8 +73,16 @@ export class HttpMerchantApi extends MerchantApi {
   }
 
   payAtTerminal(token: string, payment: TerminalPayment): Observable<PaymentResult> {
+    return this.pay(token, 'terminal', payment);
+  }
+
+  payByPhone(token: string, payment: PhonePayment): Observable<PaymentResult> {
+    return this.pay(token, 'terminal/qr', payment);
+  }
+
+  private pay(token: string, path: string, payment: TerminalPayment | PhonePayment): Observable<PaymentResult> {
     return this.http
-      .post<TransactionResponseDto>(`${environment.apiBaseUrl}/transactions/terminal`, payment, {
+      .post<TransactionResponseDto>(`${environment.apiBaseUrl}/transactions/${path}`, payment, {
         headers: new HttpHeaders({ Authorization: `Bearer ${token}` }),
       })
       .pipe(timeout(environment.httpTimeoutMs), map(toResult), catchError((e) => throwError(() => toError(e, false))));

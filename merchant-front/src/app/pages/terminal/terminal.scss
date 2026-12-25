@@ -57,6 +57,13 @@
 .card .btn:hover { background: var(--majorelle-tint); }
 .stage > .field-error { margin: 12px 22px 0; font-size: 0.95rem; font-weight: 600; }
 
+/* L'autre façon de payer, juste sous la carte ou le téléphone */
+.switch {
+  display: block; min-height: 46px; margin: 14px auto 0; padding: 0 20px; border: 1.5px solid var(--ink-soft); border-radius: 999px;
+  background: none; color: var(--ink); font: 600 1rem var(--font-body); cursor: pointer;
+}
+.switch:hover { background: var(--surface); }
+
 /* Le ticket sort de la bouche */
 .slot-out { scroll-margin-top: 12px; overflow: hidden; margin: 0 40px -36px; padding-bottom: 36px; }
 .paper {

@@ -26,6 +26,14 @@ export interface TerminalPayment {
   expiryYear: number;
 }
 
+/** CFL-37 : paiement par le QR code du téléphone. Aucune carte ne passe par la boutique. */
+export interface PhonePayment {
+  orderReference: string;
+  amountCents: number;
+  token: string;
+  cryptogram: string;
+}
+
 export interface TransactionPage {
   content: MerchantTransaction[];
   page: number;

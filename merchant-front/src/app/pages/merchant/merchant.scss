@@ -38,7 +38,11 @@ h1 { margin-bottom: 24px; }
 
 .action { text-align: right; white-space: nowrap; }
 .action .btn + .btn { margin-left: 8px; }
-.refund { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 18px; }
+.after { margin-top: 18px; color: var(--ink-soft); }
+.dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+.btn-danger { background: var(--danger); }
+.btn-danger:hover { background: #8c1c15; }
+@media (max-width: 480px) { .dialog-actions { flex-direction: column-reverse; } }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .pager { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 18px; }

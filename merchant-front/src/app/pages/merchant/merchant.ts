@@ -4,9 +4,11 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MerchantApi } from '../../core/merchant-api';
 import { MerchantApiError, MerchantTransaction, TransactionFilters, TransactionPage } from '../../core/merchant-space.models';
 import { MerchantView, loadSession, saveSession } from '../../core/merchant-session';
-import { formatMad, parseMad } from '../../core/money';
+import { formatMad } from '../../core/money';
 import { DeclineCode, TransactionStatus } from '../../core/payment.models';
+import { CheckDialog, Cheque } from '../../shared/cheque';
 import { Terminal } from '../terminal/terminal';
+import { RefundDialog } from './refund-dialog';
 
 const PAGE_SIZE = 10;
 
@@ -35,7 +37,7 @@ const REFUSAL_LABELS: Record<DeclineCode, string> = {
  */
 @Component({
   selector: 'app-merchant-space',
-  imports: [ReactiveFormsModule, DatePipe, Terminal],
+  imports: [ReactiveFormsModule, DatePipe, Terminal, CheckDialog, Cheque, RefundDialog],
   templateUrl: './merchant.html',
   styleUrl: './merchant.scss',
 })
@@ -57,10 +59,10 @@ export class MerchantSpace {
   protected readonly captureMessage = signal<string | null>(null);
 
   /** CFL-58 : annulation à confirmer, opération en cours, remboursement ouvert (refundId gardé entre deux essais). */
-  protected readonly confirmingCancel = signal<string | null>(null);
+  protected readonly confirmingCancel = signal<MerchantTransaction | null>(null);
   protected readonly busy = signal<string | null>(null);
-  protected readonly refunding = signal<{ transaction: MerchantTransaction; refundId: string; amountCents: number | null } | null>(null);
-  protected readonly refundAmount = this.fb.nonNullable.control('');
+  protected readonly refunding = signal<{ transaction: MerchantTransaction; refundId: string; sentCents: number | null } | null>(null);
+  protected readonly refundError = signal('');
 
   protected readonly loginForm = this.fb.nonNullable.group({
     phoneNumber: ['', [Validators.required, Validators.pattern(/^\s*0\s*[5-7](\s*\d){8}\s*$/)]],
@@ -97,6 +99,10 @@ export class MerchantSpace {
 
   protected statusLabel(status: TransactionStatus): string {
     return STATUS_LABELS[status] ?? status;
+  }
+
+  protected cardLabel(maskedPan: string): string {
+    return /\d{4}$/.test(maskedPan ?? '') ? maskedPan : 'Téléphone';
   }
 
   protected refusalLabel(code: DeclineCode | null): string {
@@ -243,18 +249,20 @@ export class MerchantSpace {
     return t.status === 'CAPTUREE' ? (t.capturedAmountCents ?? 0) - (t.refundedAmountCents ?? 0) : 0;
   }
 
-  /** CFL-58 : premier clic = demande de confirmation, deuxième clic = annulation. */
+  /** CFL-58 : ouvre la vérification ; rien ne part avant la confirmation. */
+  protected askCancel(transaction: MerchantTransaction): void {
+    this.captureMessage.set(null);
+    this.listError.set(null);
+    this.confirmingCancel.set(transaction);
+  }
+
   protected cancel(transactionId: string): void {
     const token = this.token();
     if (!token || this.busy()) return;
-    if (this.confirmingCancel() !== transactionId) {
-      this.confirmingCancel.set(transactionId);
-      return;
-    }
-    this.confirmingCancel.set(null);
     this.start(transactionId);
     this.api.cancel(token, transactionId).subscribe({
       next: (updated) => {
+        this.confirmingCancel.set(null);
         this.finish(updated);
         if (updated.status === 'ANNULEE') {
           this.captureMessage.set(`Transaction ${updated.orderReference} annulée.`);
@@ -262,42 +270,34 @@ export class MerchantSpace {
           this.listError.set(`Transaction non annulée, son état est : ${this.statusLabel(updated.status)}.`);
         }
       },
-      error: (e: MerchantApiError) => this.fail(e,
-        'La banque refuse l’annulation. Si le paiement a déjà été capturé, cliquez sur « Capturer » pour mettre la ligne à jour, puis remboursez.',
-        'Annulation impossible pour cette transaction.'),
+      error: (e: MerchantApiError) => {
+        this.confirmingCancel.set(null);
+        this.fail(e,
+          'La banque refuse l’annulation. Si le paiement a déjà été capturé, cliquez sur « Capturer » pour mettre la ligne à jour, puis remboursez.',
+          'Annulation impossible pour cette transaction.');
+      },
     });
   }
 
   /** CFL-58 : un remboursement resté sans réponse est repris à l'identique (même identifiant, même montant). */
   protected openRefund(t: MerchantTransaction): void {
     const pending = t.pendingRefundId && t.pendingRefundAmountCents ? t.pendingRefundAmountCents : null;
-    this.refunding.set({
-      transaction: t,
-      refundId: pending ? t.pendingRefundId! : crypto.randomUUID(),
-      amountCents: pending,
-    });
-    this.refundAmount.reset(((pending ?? this.refundable(t)) / 100).toFixed(2).replace('.', ','));
-    if (pending) this.refundAmount.disable(); else this.refundAmount.enable();
+    this.refundError.set('');
     this.captureMessage.set(null);
     this.listError.set(null);
+    this.refunding.set({ transaction: t, refundId: pending ? t.pendingRefundId! : crypto.randomUUID(), sentCents: pending });
   }
 
   protected closeRefund(): void {
     this.refunding.set(null);
   }
 
-  protected refund(): void {
+  /** Montant déjà relu et confirmé dans RefundDialog. */
+  protected refund(amountCents: number): void {
     const token = this.token();
     const current = this.refunding();
     if (!token || !current || this.busy()) return;
-    const amountCents = current.amountCents ?? parseMad(this.refundAmount.value);
-    if (!amountCents || (!current.amountCents && amountCents > this.refundable(current.transaction))) {
-      this.listError.set(`Montant invalide : entre 0,01 et ${formatMad(this.refundable(current.transaction))}.`);
-      return;
-    }
-    // Montant figé dès l'envoi : un nouvel essai doit être strictement identique
-    this.refunding.set({ ...current, amountCents });
-    this.refundAmount.disable();
+    this.refundError.set('');
     this.start(current.transaction.transactionId);
     this.api.refund(token, current.transaction.transactionId, current.refundId, amountCents).subscribe({
       next: (updated) => {
@@ -313,7 +313,12 @@ export class MerchantSpace {
           pendingRefundId: lost ? current.refundId : null,
           pendingRefundAmountCents: lost ? amountCents : null,
         });
-        if (!lost) this.closeRefund();
+        if (lost) {
+          this.refunding.set({ ...current, sentCents: amountCents });
+          this.refundError.set('Toujours pas de réponse de la banque. Le remboursement reste noté sur cette ligne.');
+          return;
+        }
+        this.closeRefund();
         this.fail(e,
           'Remboursement refusé. Rechargez la liste : un autre remboursement est peut-être en attente.',
           'Remboursement impossible pour cette transaction.');

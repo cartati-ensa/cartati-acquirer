@@ -1,0 +1,18 @@
+form { display: grid; justify-items: start; gap: 12px; margin-top: 18px; }
+.field { width: 100%; }
+.field input { min-height: 64px; font: 650 1.9rem var(--font-display); font-variant-numeric: tabular-nums; }
+.field-error { margin-top: 10px; font-size: 0.95rem; font-weight: 600; }
+.why { margin-top: 8px; color: var(--ink-soft); }
+
+.share { margin-top: 22px; }
+.bar { display: flex; height: 16px; border-radius: 3px; background: var(--zellige); overflow: hidden; }
+.bar i { transition: width 0.25s ease; }
+.past { background: #b9bbd6; }
+.now { background: var(--saffron); }
+dl { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px; margin: 10px 0 0; }
+dt { font-size: 0.9rem; color: var(--ink-soft); }
+dd { margin: 0; font: 600 1.05rem var(--font-display); font-variant-numeric: tabular-nums; }
+
+.notice { margin-top: 18px; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 26px; }
+@media (max-width: 480px) { .actions { flex-direction: column-reverse; } }
