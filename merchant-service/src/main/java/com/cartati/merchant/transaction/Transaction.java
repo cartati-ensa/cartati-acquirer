@@ -69,6 +69,21 @@ public class Transaction {
     @Column(name = "captured_amount", precision = 19, scale = 2)
     private BigDecimal capturedAmount;
 
+    /** CFL-58 : cumul des remboursements acceptés (null = aucun). */
+    @Column(name = "refunded_amount", precision = 19, scale = 2)
+    private BigDecimal refundedAmount;
+
+    /** CFL-58 : remboursement envoyé dont l'issue est inconnue ; enregistré AVANT l'appel au switch. */
+    @Column(name = "pending_refund_id", length = 36)
+    private String pendingRefundId;
+
+    @Column(name = "pending_refund_amount", precision = 19, scale = 2)
+    private BigDecimal pendingRefundAmount;
+
+    /** CFL-58 : dernier remboursement accepté, pour reconnaître une demande renvoyée. */
+    @Column(name = "last_refund_id", length = 36)
+    private String lastRefundId;
+
     @Version
     private Long version;                    // protège les accès concurrents
 
@@ -135,5 +150,45 @@ public class Transaction {
     public void markCaptured(BigDecimal amount) {
         changeStatus(TransactionStatus.CAPTUREE, null);
         this.capturedAmount = amount.setScale(Money.SCALE, java.math.RoundingMode.UNNECESSARY);
+    }
+
+    public BigDecimal getRefundedAmount() {
+        return refundedAmount == null ? Money.fromCents(0) : refundedAmount;
+    }
+
+    /** CFL-58 : ce qui reste remboursable (montant capturé - cumul remboursé). */
+    public long getRefundableCents() {
+        return status == TransactionStatus.CAPTUREE && capturedAmount != null
+                ? Money.toCents(capturedAmount.subtract(getRefundedAmount())) : 0;
+    }
+
+    /** CFL-58 : un seul remboursement en cours à la fois, sinon deux demandes pourraient dépasser le capturé. */
+    public void openRefund(String refundId, BigDecimal amount) {
+        this.pendingRefundId = refundId;
+        this.pendingRefundAmount = amount;
+        this.updatedAt = Instant.now();
+    }
+
+    /** CFL-58 : remboursement refusé par la banque, rien n'a été crédité. */
+    public void dropRefund(String refundId) {
+        if (refundId.equals(pendingRefundId)) {
+            this.pendingRefundId = null;
+            this.pendingRefundAmount = null;
+            this.updatedAt = Instant.now();
+        }
+    }
+
+    /**
+     * CFL-58 : remboursement accepté. On retient le cumul donné par la banque, jamais une addition locale :
+     * une réponse reçue deux fois ne compte qu'une fois. REMBOURSEE seulement si le cumul atteint le capturé.
+     */
+    public void confirmRefund(String refundId, BigDecimal totalRefunded) {
+        dropRefund(refundId);
+        this.refundedAmount = getRefundedAmount().max(totalRefunded);
+        this.lastRefundId = refundId;
+        this.updatedAt = Instant.now();
+        if (status == TransactionStatus.CAPTUREE && refundedAmount.compareTo(capturedAmount) >= 0) {
+            changeStatus(TransactionStatus.REMBOURSEE, null);
+        }
     }
 }

@@ -37,6 +37,8 @@ h1 { margin-bottom: 24px; }
 .reason { display: block; margin-top: 4px; font-size: 0.82rem; color: var(--muted); }
 
 .action { text-align: right; white-space: nowrap; }
+.action .btn + .btn { margin-left: 8px; }
+.refund { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 18px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .pager { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 18px; }

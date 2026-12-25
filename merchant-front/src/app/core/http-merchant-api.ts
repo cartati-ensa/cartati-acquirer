@@ -52,6 +52,26 @@ export class HttpMerchantApi extends MerchantApi {
       .pipe(timeout(environment.httpTimeoutMs), catchError((e) => throwError(() => toError(e, false))));
   }
 
+  cancel(token: string, transactionId: string): Observable<MerchantTransaction> {
+    return this.http
+      .post<MerchantTransaction>(
+        `${environment.apiBaseUrl}/transactions/${encodeURIComponent(transactionId)}/cancel`,
+        null,
+        { headers: new HttpHeaders({ Authorization: `Bearer ${token}` }) },
+      )
+      .pipe(timeout(environment.httpTimeoutMs), catchError((e) => throwError(() => toError(e, false))));
+  }
+
+  refund(token: string, transactionId: string, refundId: string, amountCents: number): Observable<MerchantTransaction> {
+    return this.http
+      .post<MerchantTransaction>(
+        `${environment.apiBaseUrl}/transactions/${encodeURIComponent(transactionId)}/refunds`,
+        { refundId, amountCents },
+        { headers: new HttpHeaders({ Authorization: `Bearer ${token}` }) },
+      )
+      .pipe(timeout(environment.httpTimeoutMs), catchError((e) => throwError(() => toError(e, false))));
+  }
+
   payAtTerminal(token: string, payment: TerminalPayment): Observable<PaymentResult> {
     return this.http
       .post<TransactionResponseDto>(`${environment.apiBaseUrl}/transactions/terminal`, payment, {

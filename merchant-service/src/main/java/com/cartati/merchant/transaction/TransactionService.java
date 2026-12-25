@@ -1,6 +1,8 @@
 package com.cartati.merchant.transaction;
 
+import com.cartati.merchant.client.CancelReason;
 import com.cartati.merchant.client.SwitchClient;
+import com.cartati.merchant.client.dto.SwitchRefundResponse;
 import com.cartati.merchant.client.dto.SwitchRequest;
 import com.cartati.merchant.client.dto.SwitchResponse;
 import com.cartati.merchant.masking.PanMasker;
@@ -10,8 +12,10 @@ import com.cartati.merchant.transaction.dto.TransactionResponse;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -41,6 +45,10 @@ public class TransactionService {
      * pendant que la demande est encore en cours de traitement.
      */
     static final Duration UNKNOWN_AT_ISSUER_GRACE = Duration.ofSeconds(60);
+
+    /** CFL-58, contrat A→B : A attend 8 s la réponse, puis relit l'état toutes les 2 s, 5 fois, puis annule. */
+    static final Duration ANSWER_TIMEOUT = Duration.ofSeconds(8);
+    static final Duration CANCEL_AFTER = ANSWER_TIMEOUT.plusSeconds(5 * 2);
 
     /** Où le client paie : canal et terminal du contrat A→B. */
     private record SalesPoint(String channel, String terminalId) {
@@ -213,6 +221,179 @@ public class TransactionService {
         }
         return TransactionResponse.from(repository.findById(transactionId)
                 .orElseThrow(() -> new TransactionNotFoundException(transactionId)));
+    }
+
+    /**
+     * CFL-58 : annulation par le commerçant, avant capture (EN_ATTENTE ou AUTORISEE → ANNULEE).
+     * Déjà ANNULEE → état renvoyé sans rappel du switch. Capturée → 409, il faut rembourser.
+     */
+    public TransactionResponse cancel(String transactionId) {
+        Transaction t = load(transactionId);
+        if (t.getStatus() == TransactionStatus.ANNULEE) {
+            return TransactionResponse.from(t);
+        }
+        if (!t.getStatus().canTransitionTo(TransactionStatus.ANNULEE)) {
+            throw new InvalidTransactionStateException(
+                    "Seule une transaction non capturée peut être annulée (statut actuel : " + t.getStatus() + ")");
+        }
+        return sendCancel(transactionId, CancelReason.MERCHANT_CANCEL);
+    }
+
+    /** CFL-58 : paiements dont la réponse du switch n'est jamais arrivée (voir UnansweredPaymentJob). */
+    public List<String> findUnanswered() {
+        return repository.findTop50ByStatusAndOtpRequiredFalseAndCreatedAtBeforeOrderByCreatedAtAsc(
+                        TransactionStatus.EN_ATTENTE, clock.instant().minus(ANSWER_TIMEOUT))
+                .stream().map(Transaction::getTransactionId).toList();
+    }
+
+    /**
+     * CFL-58 : relit l'état du paiement ; s'il reste inconnu après {@link #CANCEL_AFTER}, demande
+     * l'annulation (ACQUIRER_TIMEOUT). Un paiement qui attend l'OTP du client n'est pas « inconnu ».
+     */
+    public void resolveUnanswered(String transactionId) {
+        TransactionResponse state = getState(transactionId);
+        boolean unknown = state.status() == TransactionStatus.EN_ATTENTE && !state.otpRequired();
+        if (unknown && !clock.instant().isBefore(state.createdAt().plus(CANCEL_AFTER))) {
+            log.warn("Paiement sans réponse transactionId={} : annulation demandée au switch", transactionId);
+            sendCancel(transactionId, CancelReason.ACQUIRER_TIMEOUT);
+        }
+    }
+
+    /** Appel réseau hors transaction ; switch injoignable → état inchangé, l'annulation peut être renvoyée. */
+    private TransactionResponse sendCancel(String transactionId, CancelReason reason) {
+        MDC.put("transactionId", transactionId);
+        try {
+            return TransactionResponse.from(
+                    applyDecision(transactionId, switchClient.cancel(transactionId, reason)));
+        } catch (HttpClientErrorException.Conflict refused) {
+            log.warn("Annulation refusée par la banque (409) : relecture de l'état");
+            return stateAfterCancelConflict(transactionId);
+        } catch (HttpClientErrorException.NotFound unknown) {
+            // Jamais reçue par le switch : getState la refuse après UNKNOWN_AT_ISSUER_GRACE.
+            return getState(transactionId);
+        } catch (RestClientException e) {
+            log.warn("Switch injoignable pour l'annulation : {}", e.getClass().getSimpleName());
+            throw new SwitchCallException(transactionId, e);
+        } finally {
+            MDC.remove("transactionId");
+        }
+    }
+
+    /**
+     * 409 à l'annulation : la banque a peut-être déjà annulé ou refusé le paiement, on relit avant d'annoncer
+     * une erreur. Un état CAPTUREE n'est pas recopié : la lecture ne donne pas le montant capturé, dont les
+     * remboursements dépendent. Relancer la capture (idempotente) remet A à jour.
+     */
+    private TransactionResponse stateAfterCancelConflict(String transactionId) {
+        SwitchResponse actual;
+        try {
+            actual = switchClient.getState(transactionId);
+        } catch (RestClientException e) {
+            throw new SwitchCallException(transactionId, e);
+        }
+        if (actual != null && !TransactionStatus.CAPTUREE.name().equals(actual.status())) {
+            Transaction t = applyDecision(transactionId, actual);
+            if (t.getStatus() == TransactionStatus.ANNULEE || t.getStatus() == TransactionStatus.REFUSEE) {
+                return TransactionResponse.from(t);
+            }
+        }
+        throw new InvalidTransactionStateException("La banque refuse l'annulation de la transaction " + transactionId
+                + " (état chez elle : " + (actual == null ? "inconnu" : actual.status()) + ")");
+    }
+
+    /**
+     * CFL-58 : remboursement total ou partiel d'une transaction CAPTUREE, cumul ≤ montant capturé.
+     * <ol>
+     *   <li>le remboursement est enregistré « en cours » avant l'appel ;</li>
+     *   <li>accepté → cumul mis à jour, REMBOURSEE si tout est remboursé ; refusé (4xx) → abandonné, 409 ;</li>
+     *   <li>sans réponse → il reste en cours : seul le même refundId peut être renvoyé, et la banque ne le
+     *       crédite qu'une fois.</li>
+     * </ol>
+     */
+    public TransactionResponse refund(String transactionId, String refundId, long amountCents) {
+        Transaction t = openRefund(transactionId, refundId, amountCents);
+        if (refundId.equals(t.getLastRefundId())) {
+            return TransactionResponse.from(t); // déjà accepté : la réponse précédente s'était perdue
+        }
+
+        SwitchRefundResponse resp;
+        MDC.put("transactionId", transactionId);
+        try {
+            resp = switchClient.refund(transactionId, refundId, amountCents); // réseau hors transaction
+        } catch (HttpClientErrorException refused) {
+            log.warn("Remboursement refusé par la banque : HTTP {}", refused.getStatusCode().value());
+            update(transactionId, fresh -> fresh.dropRefund(refundId));
+            throw new InvalidTransactionStateException(
+                    "La banque refuse le remboursement de la transaction " + transactionId);
+        } catch (RestClientException e) {
+            log.warn("Switch injoignable pour le remboursement : {}", e.getClass().getSimpleName());
+            throw new SwitchCallException(transactionId, e);
+        } finally {
+            MDC.remove("transactionId");
+        }
+
+        if (resp == null || !transactionId.equals(resp.transactionId()) || !refundId.equals(resp.refundId())) {
+            throw new SwitchCallException(transactionId, null); // réponse incohérente : issue inconnue
+        }
+        if (!"ACCEPTE".equals(resp.refundStatus())) {
+            update(transactionId, fresh -> fresh.dropRefund(refundId));
+            throw new InvalidTransactionStateException(
+                    "La banque refuse le remboursement de la transaction " + transactionId);
+        }
+        Transaction refunded = update(transactionId,
+                fresh -> fresh.confirmRefund(refundId, Money.fromCents(resp.refundedAmount())));
+        log.info("Remboursement accepté transactionId={} amountCents={} cumulCents={} status={}",
+                transactionId, amountCents, resp.refundedAmount(), refunded.getStatus());
+        return TransactionResponse.from(refunded);
+    }
+
+    /** Contrôle la demande sur un état relu et l'enregistre « en cours » ; @Version départage deux demandes simultanées. */
+    private Transaction openRefund(String transactionId, String refundId, long amountCents) {
+        return update(transactionId, t -> {
+            if (refundId.equals(t.getLastRefundId())) {
+                return;
+            }
+            if (t.getStatus() != TransactionStatus.CAPTUREE) {
+                throw new InvalidTransactionStateException(
+                        "Seule une transaction capturée peut être remboursée (statut actuel : " + t.getStatus() + ")");
+            }
+            if (t.getPendingRefundId() != null) {
+                boolean sameRefund = refundId.equals(t.getPendingRefundId())
+                        && Money.same(t.getPendingRefundAmount(), Money.fromCents(amountCents));
+                if (!sameRefund) {
+                    throw new InvalidTransactionStateException(
+                            "Un remboursement de cette transaction attend encore la réponse de la banque");
+                }
+                return;
+            }
+            if (amountCents <= 0 || amountCents > t.getRefundableCents()) {
+                throw new InvalidRefundAmountException(amountCents, t.getRefundableCents());
+            }
+            t.openRefund(refundId, Money.fromCents(amountCents));
+        });
+    }
+
+    /** Modifie une relecture fraîche ; en cas de conflit optimiste, relit et recommence (sans appel réseau). */
+    private Transaction update(String transactionId, Consumer<Transaction> change) {
+        ObjectOptimisticLockingFailureException last = null;
+        for (int attempt = 1; attempt <= MAX_APPLY_ATTEMPTS; attempt++) {
+            Transaction t = load(transactionId);
+            change.accept(t);
+            try {
+                repository.saveAndFlush(t);
+                return t;
+            } catch (ObjectOptimisticLockingFailureException concurrent) {
+                last = concurrent;
+                log.warn("Conflit optimiste transactionId={} (tentative {}/{}), relecture",
+                        transactionId, attempt, MAX_APPLY_ATTEMPTS);
+            }
+        }
+        throw last;
+    }
+
+    private Transaction load(String transactionId) {
+        return repository.findById(transactionId)
+                .orElseThrow(() -> new TransactionNotFoundException(transactionId));
     }
 
     /** Décision locale : l'émetteur n'a aucune trace de la transaction, elle est refusée sans débit. */

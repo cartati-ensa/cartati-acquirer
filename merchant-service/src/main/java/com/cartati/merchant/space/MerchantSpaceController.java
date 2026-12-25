@@ -59,6 +59,27 @@ public class MerchantSpaceController {
         return service.capture(userId, role, transactionId, request == null ? null : request.amountCents());
     }
 
+    /** CFL-58 : annulation d'une transaction du commerçant, avant capture. */
+    @PostMapping("/api/transactions/{transactionId}/cancel")
+    public TransactionResponse cancel(
+            @RequestHeader(value = USER_ID_HEADER, required = false) UUID userId,
+            @RequestHeader(value = USER_ROLE_HEADER, required = false) String role,
+            @PathVariable String transactionId) {
+        requireIdentity(userId, role);
+        return service.cancel(userId, role, transactionId);
+    }
+
+    /** CFL-58 : remboursement total ou partiel d'une transaction capturée du commerçant. */
+    @PostMapping("/api/transactions/{transactionId}/refunds")
+    public TransactionResponse refund(
+            @RequestHeader(value = USER_ID_HEADER, required = false) UUID userId,
+            @RequestHeader(value = USER_ROLE_HEADER, required = false) String role,
+            @PathVariable String transactionId,
+            @Valid @RequestBody RefundRequest request) {
+        requireIdentity(userId, role);
+        return service.refund(userId, role, transactionId, request);
+    }
+
     /**
      * CFL-37 : paiement au terminal. Réservé au commerçant connecté : la banque n'y demande ni CVV ni code,
      * une route publique permettrait donc de contourner ces deux contrôles.

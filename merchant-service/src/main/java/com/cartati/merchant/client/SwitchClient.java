@@ -1,5 +1,6 @@
 package com.cartati.merchant.client;
 
+import com.cartati.merchant.client.dto.SwitchRefundResponse;
 import com.cartati.merchant.client.dto.SwitchRequest;
 import com.cartati.merchant.client.dto.SwitchResponse;
 import com.cartati.merchant.config.LoggingContextFilter;
@@ -106,5 +107,28 @@ public class SwitchClient {
                 .body(Map.of("amount", amountCents))
                 .retrieve()
                 .body(SwitchResponse.class);
+    }
+
+    /** CFL-58 : annulation avant capture (contrat A→B : POST /api/v1/authorizations/{id}/cancel). */
+    public SwitchResponse cancel(String transactionId, CancelReason reason) {
+        return restClient.post()
+                .uri("/api/v1/authorizations/{transactionId}/cancel", transactionId)
+                .header("X-Transaction-Id", transactionId)
+                .body(Map.of("reason", reason.name()))
+                .retrieve()
+                .body(SwitchResponse.class);
+    }
+
+    /**
+     * CFL-58 : remboursement (contrat A→B : POST /api/v1/authorizations/{id}/refunds). Renvoyer le même
+     * refundId ne rembourse pas deux fois.
+     */
+    public SwitchRefundResponse refund(String transactionId, String refundId, long amountCents) {
+        return restClient.post()
+                .uri("/api/v1/authorizations/{transactionId}/refunds", transactionId)
+                .header("X-Transaction-Id", transactionId)
+                .body(Map.of("refundId", refundId, "amount", amountCents))
+                .retrieve()
+                .body(SwitchRefundResponse.class);
     }
 }

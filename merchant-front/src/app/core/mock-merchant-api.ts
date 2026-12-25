@@ -33,6 +33,27 @@ export class MockMerchantApi extends MerchantApi {
     if (t.status === 'CAPTUREE') return of({ ...t }).pipe(delay(150));
     if (t.status !== 'AUTORISEE') return throwError(() => 'CONFLICT');
     t.status = 'CAPTUREE';
+    t.capturedAmountCents = t.amountCents;
+    return of({ ...t }).pipe(delay(300));
+  }
+
+  cancel(_token: string, transactionId: string): Observable<MerchantTransaction> {
+    const t = this.data.find((x) => x.transactionId === transactionId);
+    if (!t) return throwError(() => 'NOT_FOUND');
+    if (t.status !== 'AUTORISEE' && t.status !== 'EN_ATTENTE' && t.status !== 'ANNULEE') return throwError(() => 'CONFLICT');
+    t.status = 'ANNULEE';
+    return of({ ...t }).pipe(delay(300));
+  }
+
+  refund(_token: string, transactionId: string, _refundId: string, amountCents: number): Observable<MerchantTransaction> {
+    const t = this.data.find((x) => x.transactionId === transactionId);
+    if (!t) return throwError(() => 'NOT_FOUND');
+    if (t.status !== 'CAPTUREE') return throwError(() => 'CONFLICT');
+    const captured = t.capturedAmountCents ?? t.amountCents;
+    const total = (t.refundedAmountCents ?? 0) + amountCents;
+    if (total > captured) return throwError(() => 'REJECTED');
+    t.refundedAmountCents = total;
+    if (total === captured) t.status = 'REMBOURSEE';
     return of({ ...t }).pipe(delay(300));
   }
 
