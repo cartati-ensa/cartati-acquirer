@@ -21,7 +21,7 @@ pipeline {
         // CFL-25 — references d'amorçage des compagnons (SHA complets, passees explicitement au
         // runner). Le depot courant (A) n'est PAS fige sur A_REF : il suit le checkout SCM teste.
         CFL25_C_REF   = '7b1911b3829657e166ec56a2f6f8435693f50ecc'  // cartati-issuer
-        CFL25_B_REF   = '543e9fb3175ff2794e206fae7852f194dc00d30f'  // cartati-switch (CFL-70 : contrat de capture)
+        CFL25_B_REF   = '5aa65125915d2540d6ffb0a28e5e39828543c81f'  // cartati-switch (CFL-69 : contrats annulation et remboursement)
         CFL25_A_REF   = 'a14d66036a8eb68367d4005c1e67c9da4b9c58dd'  // cartati-acquirer (lot 4B)
         CFL25_C_URL   = 'https://github.com/cartati-ensa/cartati-issuer.git'
         CFL25_B_URL   = 'https://github.com/cartati-ensa/cartati-switch.git'

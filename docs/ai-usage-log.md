@@ -261,6 +261,47 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 ---
 
+### Entrée 7 — Annulation et remboursement par le commerçant (CFL-58)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Tifawt Ziam | 2026-12-25 | CFL-58 | Claude Code (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> Donner le code à intégrer pour annuler ou rembourser un paiement depuis l'espace commerçant, en précisant où l'ajouter et pourquoi : annulation avant capture, remboursement après, cumul inférieur ou égal au montant capturé, relecture de l'état sur un 409, motifs `MERCHANT_CANCEL` et `ACQUIRER_TIMEOUT`. Ensuite, vérifier que ce code respecte le cahier des charges et ajouter ce qui manquait.
+
+**Proposition de l'IA**
+
+> - Backend : routes `/cancel` et `/refunds`, méthodes `cancel` et `refund` de `SwitchClient`, enregistrement du remboursement avant l'appel au switch, tâche de fond `UnansweredPaymentJob` pour les paiements sans réponse.
+> - Front : boutons « Annuler » et « Rembourser » dans l'espace commerçant.
+> - Tests : unitaires, d'intégration (switch simulé) et de contrat A → B.
+
+**Éléments conservés**
+
+> La structure proposée, appliquée au projet sous forme de patch, puis les corrections ci-dessous.
+>
+> À compléter par Tifawt : ce qui a été vérifié ou modifié pendant la relecture.
+
+**Éléments corrigés ou rejetés**
+
+> - **Risque de double remboursement partiel** dans la première version de l'écran : après une réponse perdue, rouvrir le formulaire créait un nouveau `refundId`. L'écran reprend maintenant le même remboursement, et un test couvre ce cas.
+> - `transactionId` absent d'un message de log (conflit optimiste) : ajouté.
+> - Tests de contrat manquants pour l'annulation et le remboursement : ajoutés. La référence du switch dans le `Jenkinsfile` passe à `5aa6512`, car l'ancienne ne contenait pas ces contrats.
+> - Identifiant `analytics` ajouté par Angular CLI dans `angular.json` : à ne pas committer.
+
+**Pourquoi ?**
+
+> Le double remboursement est une erreur métier que les premiers tests ne détectaient pas : elle a été trouvée en comparant le code au cahier des charges (règle 3, idempotence). Le log corrigé répond à la règle 2 (identifiant présent dans tous les logs). Les tests de contrat évitent de casser l'intégration avec le switch.
+
+**Résultat final**
+
+> Tests réussis en local : 127 backend, 70 front et 6 de contrat A → B. Le parcours réel A → B → C sur la VM reste à vérifier après le déploiement.
+>
+> À compléter par Tifawt : numéros du commit et de la PR.
+
+---
+
 ## Équipe Switch
 
 > Aucune utilisation documentée pour l'instant. Ajouter les entrées ici en suivant le modèle ci-dessus.

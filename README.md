@@ -58,6 +58,8 @@ cartes masquées.
 |---|---|---|
 | `GET` | `/api/transactions?status=&from=AAAA-MM-JJ&to=AAAA-MM-JJ&page=0&size=20` | JWT MERCHANT (taille max 100) |
 | `POST` | `/api/transactions/{id}/capture` (corps facultatif `{"amountCents": …}`) | JWT MERCHANT : capture d'une transaction de **son** commerçant (CFL-70) |
+| `POST` | `/api/transactions/{id}/cancel` (sans corps) | JWT MERCHANT : annulation d'une transaction de **son** commerçant, avant capture (CFL-58) |
+| `POST` | `/api/transactions/{id}/refunds` (corps `{"refundId": "<uuid>", "amountCents": …}`) | JWT MERCHANT : remboursement total ou partiel, après capture (CFL-58) |
 | `POST` | `/api/transactions/terminal` | JWT MERCHANT : paiement au terminal, canal `POS`, sans CVV ni code (CFL-37) |
 | `PUT` | `/api/merchants/{merchantId}/users/{userId}` | JWT ADMIN : rattache un utilisateur MERCHANT à un commerçant |
 
@@ -76,6 +78,19 @@ le montant autorisé (une seule capture, contrat A → B). Une transaction déj�
 switch (pas de double débit) ; si la banque ne répond pas, elle reste AUTORISEE et peut être recapturée.
 Seules les transactions CAPTUREE partent dans la compensation du soir (CFL-61). La capture laisse le temps
 d'annuler avant capture (CFL-58).
+
+**Annulation et remboursement (CFL-58)** : annulation avant capture (EN_ATTENTE ou AUTORISEE → ANNULEE),
+remboursement après. Les deux passent par le switch (A → B → C).
+- **Annulation** : si la banque répond 409, l'état est relu avant d'afficher une erreur ; un paiement déjà annulé
+  ou refusé est renvoyé tel quel.
+- **Remboursement** : le cumul ne dépasse jamais le montant capturé (sinon 400 `INVALID_REFUND_AMOUNT`). La
+  transaction reste CAPTUREE tant que tout n'est pas remboursé, puis passe à REMBOURSEE.
+- **Pas de double remboursement** : `refundId` est généré par l'écran. Sans réponse de la banque, le
+  remboursement reste « en cours » et doit être renvoyé avec le même `refundId` et le même montant ; tout autre
+  remboursement reçoit un 409 en attendant.
+- **Switch sans réponse au paiement** : une tâche de fond relit l'état à partir de 8 s, puis demande l'annulation
+  (`ACQUIRER_TIMEOUT`) à partir de 18 s si l'état est toujours inconnu. Un paiement qui attend l'OTP n'est pas
+  concerné. Réglages : `unanswered-payments.enabled` et `unanswered-payments.interval-ms` (2000 par défaut).
 
 L'identité vient des en-têtes `X-User-Id` / `X-User-Role` injectés par la Gateway à partir du JWT vérifié
 (jamais du client). Au démarrage, user-service aligne la contrainte `users_role_check` de PostgreSQL sur

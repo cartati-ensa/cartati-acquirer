@@ -84,6 +84,26 @@
     <p class="notice notice-ok" role="status" data-testid="m-capture-ok">{{ captureMessage() }}</p>
   }
 
+  @if (refunding(); as r) {
+    <form class="panel refund" (submit)="$event.preventDefault(); refund()" novalidate data-testid="m-refund-form">
+      <label class="field">
+        <span>Rembourser la commande {{ r.transaction.orderReference }} (MAD)</span>
+        <input [formControl]="refundAmount" inputmode="decimal" autocomplete="off" data-testid="m-refund-amount" />
+        <small>
+          @if (r.amountCents) {
+            Montant figé : ce remboursement a déjà été envoyé à la banque.
+          } @else {
+            Maximum {{ formatMad(refundable(r.transaction)) }}.
+          }
+        </small>
+      </label>
+      <button type="submit" class="btn btn-small" [disabled]="busy() !== null" data-testid="m-refund-send">
+        {{ busy() ? 'Remboursement…' : 'Rembourser' }}
+      </button>
+      <button type="button" class="btn btn-small btn-secondary" [disabled]="busy() !== null" (click)="closeRefund()">Fermer</button>
+    </form>
+  }
+
   @if (result(); as page) {
     <p class="muted count" data-testid="m-count">
       {{ page.totalElements }} transaction{{ page.totalElements > 1 ? 's' : '' }}
@@ -107,12 +127,27 @@
                 @if (t.refusalCode) {
                   <span class="reason">{{ refusalLabel(t.refusalCode) }}</span>
                 }
+                @if (t.refundedAmountCents) {
+                  <span class="reason" data-testid="m-refunded">Remboursé : {{ formatMad(t.refundedAmountCents) }}</span>
+                }
               </td>
               <td data-label="Action" class="action">
                 @if (t.status === 'AUTORISEE') {
-                  <button type="button" class="btn btn-small" [disabled]="capturing() !== null"
+                  <button type="button" class="btn btn-small" [disabled]="capturing() !== null || busy() !== null"
                           (click)="capture(t.transactionId)" data-testid="m-capture">
                     {{ capturing() === t.transactionId ? 'Capture…' : 'Capturer' }}
+                  </button>
+                }
+                @if (t.status === 'AUTORISEE' || t.status === 'EN_ATTENTE') {
+                  <button type="button" class="btn btn-small btn-secondary" [disabled]="capturing() !== null || busy() !== null"
+                          (click)="cancel(t.transactionId)" data-testid="m-cancel">
+                    {{ busy() === t.transactionId ? 'Annulation…' : confirmingCancel() === t.transactionId ? 'Confirmer l’annulation' : 'Annuler' }}
+                  </button>
+                }
+                @if (refundable(t) > 0) {
+                  <button type="button" class="btn btn-small btn-secondary" [disabled]="busy() !== null"
+                          (click)="openRefund(t)" data-testid="m-refund">
+                    {{ t.pendingRefundId ? 'Reprendre le remboursement' : 'Rembourser' }}
                   </button>
                 }
               </td>

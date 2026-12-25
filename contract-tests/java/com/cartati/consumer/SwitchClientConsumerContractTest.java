@@ -2,7 +2,9 @@ package com.cartati.consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.cartati.merchant.client.CancelReason;
 import com.cartati.merchant.client.SwitchClient;
+import com.cartati.merchant.client.dto.SwitchRefundResponse;
 import com.cartati.merchant.client.dto.SwitchRequest;
 import com.cartati.merchant.client.dto.SwitchResponse;
 import java.time.Instant;
@@ -83,6 +85,10 @@ class SwitchClientConsumerContractTest {
     private static final String OTP_PENDING_ID = "7a1d9c3e-0b2f-4e6a-8d5c-1f2e3a4b5c6d";
     // CFL-70 : capture (stub capture_captured.yml du switch).
     private static final String CAPTURED_ID = "9b8e7d6c-5a4b-4c3d-8e2f-1a0b9c8d7e6f";
+    // CFL-58 : annulation et remboursement (stubs cancel_cancelled.yml et refund_partial.yml du switch).
+    private static final String CANCELLED_ID = "4b7e9c2d-5f1a-4d6c-8b3e-0a9d8c7b6e5f";
+    private static final String REFUNDED_ID = "6d9f1b3c-7a2e-4f8d-9c5b-1e0f2a3b4c5d";
+    private static final String REFUND_ID = "8e1a3c5d-9b4f-4a7e-8d6c-3f2b1a0c9d8e";
 
     @Autowired
     private StubFinder stubFinder;
@@ -180,6 +186,33 @@ class SwitchClientConsumerContractTest {
         assertThat(response.status()).isEqualTo("CAPTUREE");
         assertThat(response.otpRequired()).isFalse();
         assertThat(response.declineCode()).isNull();
+    }
+
+    /** Scenario 5 (CFL-58) : annulation par le commercant, corps {"reason": "MERCHANT_CANCEL"} attendu par le stub. */
+    @Test
+    void annulation_commercant_est_correctement_deserialisee() {
+        SwitchResponse response = switchClient.cancel(CANCELLED_ID, CancelReason.MERCHANT_CANCEL);
+
+        assertCommon(response, CANCELLED_ID);
+        assertThat(response.status()).isEqualTo("ANNULEE");
+        assertThat(response.otpRequired()).isFalse();
+        assertThat(response.declineCode()).isNull();
+    }
+
+    /** Scenario 6 (CFL-58) : remboursement partiel, la transaction reste CAPTUREE et le cumul est renvoye. */
+    @Test
+    void remboursement_partiel_est_correctement_deserialise() {
+        SwitchRefundResponse response = switchClient.refund(REFUNDED_ID, REFUND_ID, 5000L);
+
+        assertThat(response).isNotNull();
+        assertThat(response.transactionId()).isEqualTo(REFUNDED_ID);
+        assertThat(response.refundId()).isEqualTo(REFUND_ID);
+        assertThat(response.refundStatus()).isEqualTo("ACCEPTE");
+        assertThat(response.declineCode()).isNull();
+        assertThat(response.amount()).isEqualTo(5000L);
+        assertThat(response.transactionStatus()).isEqualTo("CAPTUREE");
+        assertThat(response.refundedAmount()).isEqualTo(5000L);
+        assertThat(response.respondedAt()).isEqualTo(RESPONDED_AT);
     }
 
     /**

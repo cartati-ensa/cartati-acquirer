@@ -18,3 +18,7 @@ eureka:
 switch:
   url: http://localhost:8083
   timeout-ms: 5000
+
+# CFL-58 : pas de tâche de fond pendant les tests (elle modifierait les données en parallèle)
+unanswered-payments:
+  enabled: false

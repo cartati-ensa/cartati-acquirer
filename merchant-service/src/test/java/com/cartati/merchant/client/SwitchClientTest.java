@@ -108,6 +108,34 @@ class SwitchClientTest {
     }
 
     @Test
+    void cancel_envoie_le_motif_au_bon_chemin() {
+        server.expect(requestTo("http://localhost:8083/api/v1/authorizations/uuid-005/cancel"))
+              .andExpect(method(HttpMethod.POST))
+              .andExpect(header("X-Transaction-Id", "uuid-005"))
+              .andExpect(jsonPath("$.reason").value("ACQUIRER_TIMEOUT"))
+              .andRespond(withSuccess("{\"transactionId\":\"uuid-005\",\"status\":\"ANNULEE\",\"amount\":1500}",
+                  MediaType.APPLICATION_JSON));
+
+        assertThat(switchClient.cancel("uuid-005", CancelReason.ACQUIRER_TIMEOUT).status()).isEqualTo("ANNULEE");
+        server.verify();
+    }
+
+    @Test
+    void refund_envoie_refundId_et_montant_au_bon_chemin() {
+        server.expect(requestTo("http://localhost:8083/api/v1/authorizations/uuid-006/refunds"))
+              .andExpect(method(HttpMethod.POST))
+              .andExpect(header("X-Transaction-Id", "uuid-006"))
+              .andExpect(jsonPath("$.refundId").value("r-1"))
+              .andExpect(jsonPath("$.amount").value(500))
+              .andRespond(withSuccess("{\"transactionId\":\"uuid-006\",\"refundId\":\"r-1\"," +
+                  "\"refundStatus\":\"ACCEPTE\",\"amount\":500,\"transactionStatus\":\"CAPTUREE\"," +
+                  "\"refundedAmount\":700}", MediaType.APPLICATION_JSON));
+
+        assertThat(switchClient.refund("uuid-006", "r-1", 500L).refundedAmount()).isEqualTo(700L);
+        server.verify();
+    }
+
+    @Test
     void correlationId_transmis_au_switch_quand_il_est_connu() {
         RestClient.Builder builder = RestClient.builder().requestInterceptor(SwitchClient::forwardCorrelationId);
         MockRestServiceServer mock = MockRestServiceServer.bindTo(builder).build();

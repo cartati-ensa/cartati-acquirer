@@ -34,6 +34,22 @@ class FakeMerchantApi extends MerchantApi {
     return of({ ...t, status: 'CAPTUREE' });
   }
 
+  cancelled: string[] = [];
+  cancel(_token: string, transactionId: string): Observable<MerchantTransaction> {
+    this.cancelled.push(transactionId);
+    const t = this.pageResult.content.find((x) => x.transactionId === transactionId)!;
+    return of({ ...t, status: 'ANNULEE' });
+  }
+
+  refundError: MerchantApiError | null = null;
+  refunds: { refundId: string; amountCents: number }[] = [];
+  refund(_token: string, transactionId: string, refundId: string, amountCents: number): Observable<MerchantTransaction> {
+    this.refunds.push({ refundId, amountCents });
+    if (this.refundError) return throwError(() => this.refundError);
+    const t = this.pageResult.content.find((x) => x.transactionId === transactionId)!;
+    return of({ ...t, refundedAmountCents: amountCents });
+  }
+
   payAtTerminal(): Observable<never> {
     throw new Error('non utilisé ici');
   }
@@ -240,5 +256,78 @@ describe('Espace commerçant (CFL-57)', () => {
     tick();
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="m-list-error"]')!.textContent).toContain('ne peut plus être capturée');
+  }));
+
+  // --- CFL-58 : annulation et remboursement ---
+
+  function button(id: string): HTMLButtonElement {
+    return el.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
+  }
+
+  function press(id: string): void {
+    button(id).click();
+    fixture.detectChanges();
+  }
+
+  it('annule seulement après confirmation', fakeAsync(() => {
+    login();
+    press('m-cancel');
+    expect(api.cancelled).toEqual([]);
+    expect(button('m-cancel').textContent).toContain('Confirmer');
+
+    press('m-cancel');
+    expect(api.cancelled).toEqual(['t1']);
+    expect(el.textContent).toContain('Transaction CMD-3 annulée.');
+    expect(button('m-cancel')).toBeNull();
+  }));
+
+  it('sans réponse, renvoie le même remboursement (même identifiant, même montant)', fakeAsync(() => {
+    Object.assign(api.pageResult.content[0], { status: 'CAPTUREE', capturedAmountCents: 12000 });
+    login();
+    press('m-refund');
+    type('m-refund-amount', '50,5');
+    api.refundError = 'UNAVAILABLE';
+    press('m-refund-send');
+    api.refundError = null;
+    press('m-refund-send');
+
+    expect(api.refunds.length).toBe(2);
+    expect(api.refunds[0].amountCents).toBe(5050);
+    expect(api.refunds[1]).toEqual(api.refunds[0]);
+    expect(button('m-refunded').textContent).toContain('50,50');
+  }));
+
+  it('refuse un montant supérieur au reste remboursable', fakeAsync(() => {
+    Object.assign(api.pageResult.content[0], { status: 'CAPTUREE', capturedAmountCents: 12000, refundedAmountCents: 5000 });
+    login();
+    press('m-refund');
+    type('m-refund-amount', '70,01');
+    press('m-refund-send');
+    expect(api.refunds).toEqual([]);
+    expect(el.textContent).toContain('Montant invalide');
+  }));
+
+  it('reprend un remboursement resté sans réponse après rechargement', fakeAsync(() => {
+    Object.assign(api.pageResult.content[0], {
+      status: 'CAPTUREE', capturedAmountCents: 12000, pendingRefundId: 'r-1', pendingRefundAmountCents: 3000,
+    });
+    login();
+    press('m-refund');
+    press('m-refund-send');
+    expect(api.refunds).toEqual([{ refundId: 'r-1', amountCents: 3000 }]);
+  }));
+
+  it('rouvrir le formulaire après une réponse perdue reprend le même remboursement', fakeAsync(() => {
+    Object.assign(api.pageResult.content[0], { status: 'CAPTUREE', capturedAmountCents: 12000 });
+    login();
+    press('m-refund');
+    type('m-refund-amount', '50,00');
+    api.refundError = 'NETWORK';
+    press('m-refund-send');
+    api.refundError = null;
+    press('m-refund');
+    press('m-refund-send');
+    expect(api.refunds.length).toBe(2);
+    expect(api.refunds[1]).toEqual(api.refunds[0]);
   }));
 });

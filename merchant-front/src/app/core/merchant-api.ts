@@ -8,6 +8,8 @@ import { LoginResult, MerchantTransaction, TerminalPayment, TransactionFilters, 
  *   POST /api/auth/change-password                → remplace le mot de passe provisoire (204)
  *   GET  /api/transactions?status&from&to&page&size → transactions du commerçant (JWT MERCHANT)
  *   POST /api/transactions/{id}/capture           → capture d'une transaction autorisée (CFL-70)
+ *   POST /api/transactions/{id}/cancel            → annulation avant capture (CFL-58)
+ *   POST /api/transactions/{id}/refunds           → remboursement total ou partiel (CFL-58)
  *   POST /api/transactions/terminal               → paiement au terminal (CFL-37)
  * Les erreurs sont converties en MerchantApiError.
  */
@@ -16,5 +18,8 @@ export abstract class MerchantApi {
   abstract changePassword(token: string, currentPassword: string, newPassword: string): Observable<void>;
   abstract transactions(token: string, filters: TransactionFilters, page: number, size: number): Observable<TransactionPage>;
   abstract capture(token: string, transactionId: string): Observable<MerchantTransaction>;
+  abstract cancel(token: string, transactionId: string): Observable<MerchantTransaction>;
+  /** refundId : le même lors d'un nouvel essai, pour ne jamais rembourser deux fois. */
+  abstract refund(token: string, transactionId: string, refundId: string, amountCents: number): Observable<MerchantTransaction>;
   abstract payAtTerminal(token: string, payment: TerminalPayment): Observable<PaymentResult>;
 }

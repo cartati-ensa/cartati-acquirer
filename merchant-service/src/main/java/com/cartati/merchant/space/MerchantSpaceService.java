@@ -74,11 +74,27 @@ public class MerchantSpaceService {
      * ici : l'appel au switch ne doit pas tenir de connexion ni de verrou en base.
      */
     public TransactionResponse capture(UUID userId, String role, String transactionId, Long amountCents) {
+        requireOwned(userId, role, transactionId);
+        return transactionService.capture(transactionId, amountCents);
+    }
+
+    /** CFL-58 : annulation avant capture, mêmes règles d'accès que la capture. */
+    public TransactionResponse cancel(UUID userId, String role, String transactionId) {
+        requireOwned(userId, role, transactionId);
+        return transactionService.cancel(transactionId);
+    }
+
+    /** CFL-58 : remboursement après capture, mêmes règles d'accès que la capture. */
+    public TransactionResponse refund(UUID userId, String role, String transactionId, RefundRequest request) {
+        requireOwned(userId, role, transactionId);
+        return transactionService.refund(transactionId, request.refundId().toString(), request.amountCents());
+    }
+
+    private void requireOwned(UUID userId, String role, String transactionId) {
         String merchantId = merchantOf(userId, role);
         transactions.findById(transactionId)
                 .filter(t -> merchantId.equals(t.getMerchantId()))
                 .orElseThrow(() -> new TransactionNotFoundException(transactionId));
-        return transactionService.capture(transactionId, amountCents);
     }
 
     /** CFL-37 : le commerçant vient du compte connecté, jamais de la requête. */

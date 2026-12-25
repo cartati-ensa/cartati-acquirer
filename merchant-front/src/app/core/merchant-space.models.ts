@@ -10,6 +10,11 @@ export interface MerchantTransaction {
   status: TransactionStatus;
   refusalCode: DeclineCode | null;
   createdAt: string; // ISO 8601 UTC
+  /** CFL-58 : remboursements (centimes). pendingRefund* : envoyé, réponse de la banque inconnue. */
+  capturedAmountCents?: number | null;
+  refundedAmountCents?: number;
+  pendingRefundId?: string | null;
+  pendingRefundAmountCents?: number | null;
 }
 
 /** CFL-37 : paiement au terminal. Carte présente : ni CVV ni code. */

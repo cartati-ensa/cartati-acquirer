@@ -50,6 +50,15 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(com.cartati.merchant.transaction.InvalidRefundAmountException.class)
+    public ProblemDetail handleInvalidRefundAmount(com.cartati.merchant.transaction.InvalidRefundAmountException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setTitle("Montant de remboursement invalide");
+        problem.setProperty("code", "INVALID_REFUND_AMOUNT");
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
+
     @ExceptionHandler(IdempotencyConflictException.class)
     public ProblemDetail handleIdempotencyConflict(IdempotencyConflictException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
