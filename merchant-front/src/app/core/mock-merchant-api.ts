@@ -1,6 +1,6 @@
 import { Observable, delay, of, throwError } from 'rxjs';
 import { MerchantApi } from './merchant-api';
-import { LoginResult, MerchantTransaction, TerminalPayment, TransactionFilters, TransactionPage } from './merchant-space.models';
+import { LoginResult, MerchantTransaction, PhonePayment, TerminalPayment, TransactionFilters, TransactionPage } from './merchant-space.models';
 import { DeclineCode, PaymentResult, TransactionStatus } from './payment.models';
 
 /** Mode démo (ng serve) : commerçant fictif, transactions générées dans le navigateur. */
@@ -58,10 +58,22 @@ export class MockMerchantApi extends MerchantApi {
   }
 
   /** Mêmes cartes de test que la boutique : 0036 solde insuffisant, 0044 bloquée, 0051 banque muette. */
+  private readonly usedCodes = new Set<string>();
+
+  /** Démo : un QR code déjà présenté est refusé, comme par token-service. */
+  payByPhone(token: string, payment: PhonePayment): Observable<PaymentResult> {
+    const replayed = this.usedCodes.has(payment.cryptogram);
+    this.usedCodes.add(payment.cryptogram);
+    return this.payAtTerminal(token, {
+      ...payment, cardNumber: replayed ? '4000000000000069' : '4000000000000010', expiryMonth: 9, expiryYear: 2030,
+    });
+  }
+
   payAtTerminal(_token: string, payment: TerminalPayment): Observable<PaymentResult> {
     const pan = payment.cardNumber;
     const declineCode: DeclineCode | null = pan.endsWith('0036') ? 'SOLDE_INSUFFISANT'
       : pan.endsWith('0044') ? 'CARTE_BLOQUEE'
+      : pan.endsWith('0069') ? 'SUSPICION_FRAUDE'
       : pan.endsWith('0051') ? 'BANQUE_INDISPONIBLE' : null;
     const status: TransactionStatus = !declineCode ? 'AUTORISEE' : pan.endsWith('0051') ? 'ANNULEE' : 'REFUSEE';
     const result: PaymentResult = {

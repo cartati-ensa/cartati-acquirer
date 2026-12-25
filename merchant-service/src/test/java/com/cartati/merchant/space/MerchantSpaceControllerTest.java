@@ -268,4 +268,63 @@ class MerchantSpaceControllerTest {
         }
         verify(switchClient, never()).authorize(org.mockito.ArgumentMatchers.any());
     }
+
+    // ── CFL-37 : QR code du téléphone ─────────────────────────────────────────
+
+    private static final String QR = """
+            {"orderReference":"TPE-QR-1","amountCents":4500,"token":"tok_0123456789abcdef","cryptogram":"A1B2C3D4E5F6A7B8"}
+            """;
+
+    @Test
+    void qr_envoie_un_paiement_mobile_sans_carte_et_retient_la_carte_masquee_de_la_banque() throws Exception {
+        when(switchClient.authorize(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> {
+            com.cartati.merchant.client.dto.SwitchRequest sent = call.getArgument(0);
+            return new SwitchResponse(sent.transactionId(), "AUTORISEE", null, "A1B2C3", false, null, null,
+                    "400000******1396", 4500L, "MAD", Instant.now());
+        });
+
+        // Renvoyé à l'identique (réponse perdue) : même paiement, un seul appel au switch
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(post(TERMINAL + "/qr").contentType(MediaType.APPLICATION_JSON).content(QR)
+                            .header("X-User-Id", merchantUser).header("X-User-Role", "MERCHANT"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.status").value("AUTORISEE"))
+                    .andExpect(jsonPath("$.maskedPan").value("400000******1396"));
+        }
+
+        var sent = org.mockito.ArgumentCaptor.forClass(com.cartati.merchant.client.dto.SwitchRequest.class);
+        verify(switchClient).authorize(sent.capture());
+        assertThat(sent.getValue().channel()).isEqualTo("MOBILE_WALLET");
+        assertThat(sent.getValue().card()).isNull();
+        assertThat(sent.getValue().wallet().token()).isEqualTo("tok_0123456789abcdef");
+        // Contrat A→B : exactement un des deux blocs, l'autre est absent du message
+        String json = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules()
+                .writeValueAsString(sent.getValue());
+        assertThat(json).contains("\"wallet\"").doesNotContain("\"card\"");
+    }
+
+    @Test
+    void qr_refuse_garde_la_mention_telephone_et_reste_reserve_au_commercant() throws Exception {
+        when(switchClient.authorize(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> {
+            com.cartati.merchant.client.dto.SwitchRequest sent = call.getArgument(0);
+            return new SwitchResponse(sent.transactionId(), "REFUSEE", "SUSPICION_FRAUDE", null, false, null, null,
+                    null, 4500L, "MAD", Instant.now());
+        });
+        mockMvc.perform(post(TERMINAL + "/qr").contentType(MediaType.APPLICATION_JSON).content(QR))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post(TERMINAL + "/qr").contentType(MediaType.APPLICATION_JSON).content(QR)
+                        .header("X-User-Id", merchantUser).header("X-User-Role", "CLIENT"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post(TERMINAL + "/qr").contentType(MediaType.APPLICATION_JSON)
+                        .content(QR.replace("tok_0123456789abcdef", "x y"))
+                        .header("X-User-Id", merchantUser).header("X-User-Role", "MERCHANT"))
+                .andExpect(status().isBadRequest());
+        verify(switchClient, never()).authorize(org.mockito.ArgumentMatchers.any());
+
+        mockMvc.perform(post(TERMINAL + "/qr").contentType(MediaType.APPLICATION_JSON).content(QR)
+                        .header("X-User-Id", merchantUser).header("X-User-Role", "MERCHANT"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.refusalCode").value("SUSPICION_FRAUDE"))
+                .andExpect(jsonPath("$.maskedPan").value("TELEPHONE"));
+    }
 }

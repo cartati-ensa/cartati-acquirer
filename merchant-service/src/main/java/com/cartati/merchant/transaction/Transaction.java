@@ -87,6 +87,9 @@ public class Transaction {
     @Version
     private Long version;                    // protège les accès concurrents
 
+    /** CFL-37 : paiement par téléphone dont la carte n'est pas encore connue (la colonne est obligatoire). */
+    public static final String PHONE = "TELEPHONE";
+
     public Transaction(String merchantId, String orderReference, BigDecimal amount,
                        String currency, String maskedPan) {
         this.transactionId = UUID.randomUUID().toString();
@@ -100,6 +103,13 @@ public class Transaction {
         this.maskedPan = maskedPan;
         this.createdAt = Instant.now();
         this.updatedAt = this.createdAt;
+    }
+
+    /** CFL-37 : au téléphone, seule la réponse de la banque donne la carte, déjà masquée. */
+    public void learnCard(String bankMaskedPan) {
+        if (PHONE.equals(maskedPan) && bankMaskedPan != null && !bankMaskedPan.isBlank()) {
+            this.maskedPan = com.cartati.merchant.masking.PanMasker.maskSensitive(bankMaskedPan);
+        }
     }
 
     /** Montant en centimes, pour les messages (contrats, réponses JSON). */

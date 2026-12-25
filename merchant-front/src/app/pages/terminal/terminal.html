@@ -11,9 +11,9 @@
           <p>{{ t.at | date: 'dd/MM/yyyy à HH:mm' }}</p>
           <p class="sum">{{ formatMad(t.amountCents) }}</p>
           <p class="verdict">{{ accepted() ? (t.status === 'CAPTUREE' ? 'Encaissé' : 'Accepté') : t.status === 'ANNULEE' ? 'Annulé' : 'Refusé' }}</p>
-          @if (!accepted()) { <p>{{ declineMessage(t.declineCode) }}</p> }
+          @if (!accepted()) { <p>{{ why(t) }}</p> }
           <dl>
-            <div><dt>Carte</dt><dd>{{ last4(t) }}</dd></div>
+            <div><dt>{{ t.phone ? 'Téléphone' : 'Carte' }}</dt><dd>{{ last4(t) }}</dd></div>
             @if (t.authorizationCode) { <div><dt>Autorisation</dt><dd>{{ t.authorizationCode }}</dd></div> }
             <div><dt>Terminal</dt><dd>TPE-01</dd></div>
           </dl>
@@ -34,12 +34,12 @@
           }
           @case ('card') {
             <span>{{ formatMad(cents()) }}</span>
-            <strong class="words">Insérez la carte</strong>
+            <strong class="words">{{ phone() ? 'Montrez le QR code' : 'Insérez la carte' }}</strong>
             <span class="down" aria-hidden="true">▼</span>
           }
           @case ('busy') {
             <span>{{ formatMad(cents()) }}</span>
-            <strong class="words">Ne retirez pas la carte</strong>
+            <strong class="words">{{ phone() ? 'La banque vérifie' : 'Ne retirez pas la carte' }}</strong>
             <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
           }
           @case ('unknown') {
@@ -49,7 +49,7 @@
           @case ('done') {
             <span>{{ formatMad(ticket()!.amountCents) }}</span>
             <strong class="words" data-testid="t-verdict">{{ accepted() ? 'Paiement accepté' : ticket()!.status === 'ANNULEE' ? 'Paiement annulé' : 'Paiement refusé' }}</strong>
-            <span>Retirez la carte</span>
+            <span>{{ !ticket()!.phone ? 'Retirez la carte' : accepted() ? 'Merci' : 'Voyez le ticket' }}</span>
           }
         }
       </div>
@@ -73,7 +73,10 @@
       </div>
     </div>
 
-    @if (step() === 'card' || step() === 'busy') {
+    @if (phone() && step() === 'card') {
+      <app-phone-reader (scanned)="showCode($event)" />
+    }
+    @if (!phone() && (step() === 'card' || step() === 'busy')) {
       <form class="card" (submit)="insertCard($event)" [class.in]="step() === 'busy'" autocomplete="off" novalidate>
         <span class="chip" aria-hidden="true"></span>
         <label>
@@ -90,7 +93,12 @@
           <button type="submit" class="btn" [disabled]="step() === 'busy'" data-testid="t-insert">Insérer la carte</button>
         </div>
       </form>
-      @if (cardError()) { <p class="field-error" role="alert" data-testid="t-error">{{ cardError() }}</p> }
+    }
+    @if (cardError()) { <p class="field-error" role="alert" data-testid="t-error">{{ cardError() }}</p> }
+    @if (step() === 'card') {
+      <button type="button" class="switch" (click)="usePhone(!phone())" data-testid="t-phone">
+        {{ phone() ? 'Payer avec une carte' : 'Payer avec un téléphone' }}
+      </button>
     }
   </div>
 
@@ -112,14 +120,14 @@
         @for (t of tickets(); track t.transactionId) {
           <li [class.no]="!isAccepted(t)">
             <span>{{ t.at | date: 'HH:mm' }}</span>
-            <span>{{ last4(t) }}<small>{{ isAccepted(t) ? (t.status === 'CAPTUREE' ? 'Encaissé' : 'À encaisser') : declineMessage(t.declineCode) }}</small></span>
+            <span>{{ last4(t) }}<small>{{ isAccepted(t) ? (t.status === 'CAPTUREE' ? 'Encaissé' : 'À encaisser') : why(t) }}</small></span>
             <span class="amount">{{ formatMad(t.amountCents) }}</span>
           </li>
         }
       </ul>
     } @else {
-      <p>Tapez le montant sur le terminal, puis insérez la carte du client.</p>
-      <p class="muted">Ici la carte est présente : la banque répond tout de suite, sans CVV ni code sur le téléphone.</p>
+      <p>Tapez le montant sur le terminal, puis insérez la carte du client ou lisez le QR code de son téléphone.</p>
+      <p class="muted">Ici le client est présent : la banque répond tout de suite, sans CVV ni code sur le téléphone.</p>
     }
   </aside>
 </div>

@@ -109,4 +109,14 @@ public class MerchantSpaceController {
             throw new MissingIdentityException();
         }
     }
+
+    /** CFL-37 : paiement au terminal avec le QR code du téléphone du client. Mêmes règles d'accès. */
+    @PostMapping("/api/transactions/terminal/qr")
+    public ResponseEntity<TransactionResponse> payByPhone(
+            @RequestHeader(value = USER_ID_HEADER, required = false) UUID userId,
+            @RequestHeader(value = USER_ROLE_HEADER, required = false) String role,
+            @Valid @RequestBody QrPaymentRequest request) {
+        requireIdentity(userId, role);
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.payByPhone(userId, role, request));
+    }
 }

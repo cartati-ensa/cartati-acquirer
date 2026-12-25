@@ -1,0 +1,56 @@
+<app-check-dialog [label]="'Rembourser la commande ' + transaction().orderReference" [locked]="busy()" (closed)="closed.emit()">
+  @if (checking(); as sum) {
+    <h2>{{ sentCents() ? 'Ce remboursement est déjà parti' : 'Relisez avant de rendre l’argent' }}</h2>
+    @if (sentCents()) {
+      <p class="why">La banque n’a pas répondu. Renvoyez-le à l’identique : le client ne sera pas remboursé deux fois.</p>
+    }
+    <app-cheque [cents]="sum" intro="Vous rendez">
+      <p>Sur {{ card() }}</p>
+      <p>Commande {{ transaction().orderReference }}</p>
+    </app-cheque>
+  } @else {
+    <h2>Combien rendre au client ?</h2>
+    <form (submit)="check($event)" novalidate data-testid="m-refund-form" id="refund">
+      <label class="field">
+        <span>Montant en dirhams, commande {{ transaction().orderReference }}</span>
+        <input #amount inputmode="decimal" autocomplete="off" placeholder="0,00" [value]="typed()" (input)="type(amount.value)"
+               [attr.aria-invalid]="!!invalid()" data-testid="m-refund-amount" />
+      </label>
+      <button type="button" class="link-button" (click)="all()" data-testid="m-refund-all">Tout rendre, {{ formatMad(left()) }}</button>
+    </form>
+    @if (invalid()) { <p class="field-error" role="alert" data-testid="m-refund-invalid">{{ invalid() }}</p> }
+  }
+
+  <!-- Ce que le client a payé : déjà rendu, rendu maintenant, gardé -->
+  <div class="share">
+    <div class="bar" aria-hidden="true">
+      <i class="past" [style.width.%]="percent(before())"></i>
+      <i class="now" [style.width.%]="percent(cents())"></i>
+    </div>
+    <dl>
+      @if (before()) { <div><dt>Déjà rendu</dt><dd>{{ formatMad(before()) }}</dd></div> }
+      <div class="give"><dt>À rendre</dt><dd>{{ formatMad(cents()) }}</dd></div>
+      <div><dt>Vous gardez</dt><dd data-testid="m-refund-kept">{{ formatMad(left() - cents()) }}</dd></div>
+    </dl>
+  </div>
+
+  @if (error()) { <p class="notice notice-error" role="alert" data-testid="m-refund-error">{{ error() }}</p> }
+
+  <div class="actions">
+    @if (checking(); as sum) {
+      @if (sentCents()) {
+        <button #keep type="button" class="btn btn-secondary" [disabled]="busy()" (click)="closed.emit()">Plus tard</button>
+      } @else {
+        <button #keep type="button" class="btn btn-secondary" [disabled]="busy()" (click)="checking.set(null)" data-testid="m-refund-edit">
+          Corriger le montant
+        </button>
+      }
+      <button type="button" class="btn" [disabled]="busy()" (click)="send.emit(sum)" data-testid="m-refund-send">
+        {{ busy() ? 'Remboursement…' : (sentCents() ? 'Renvoyer ' : 'Rendre ') + formatMad(sum) }}
+      </button>
+    } @else {
+      <button type="button" class="btn btn-secondary" (click)="closed.emit()">Fermer</button>
+      <button type="submit" form="refund" class="btn" data-testid="m-refund-next">Continuer</button>
+    }
+  </div>
+</app-check-dialog>

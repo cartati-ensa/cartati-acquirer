@@ -61,6 +61,7 @@ cartes masquées.
 | `POST` | `/api/transactions/{id}/cancel` (sans corps) | JWT MERCHANT : annulation d'une transaction de **son** commerçant, avant capture (CFL-58) |
 | `POST` | `/api/transactions/{id}/refunds` (corps `{"refundId": "<uuid>", "amountCents": …}`) | JWT MERCHANT : remboursement total ou partiel, après capture (CFL-58) |
 | `POST` | `/api/transactions/terminal` | JWT MERCHANT : paiement au terminal, canal `POS`, sans CVV ni code (CFL-37) |
+| `POST` | `/api/transactions/terminal/qr` (corps `{orderReference, amountCents, token, cryptogram}`) | JWT MERCHANT : paiement par le QR code du téléphone, canal `MOBILE_WALLET` (CFL-37, format : [docs/qr-portefeuille.md](docs/qr-portefeuille.md)) |
 | `PUT` | `/api/merchants/{merchantId}/users/{userId}` | JWT ADMIN : rattache un utilisateur MERCHANT à un commerçant |
 
 **Espace Agence (CFL-72)**, écran `/banque/agence` d'Atlas Banque :
