@@ -57,6 +57,10 @@ class FakeMerchantApi extends MerchantApi {
     throw new Error('non utilisé ici');
   }
 
+  payByPhone(): Observable<never> {
+    throw new Error('non utilisé ici');
+  }
+
   payAtTerminal(): Observable<never> {
     throw new Error('non utilisé ici');
   }
@@ -285,25 +289,58 @@ describe('Espace commerçant (CFL-57)', () => {
     fixture.detectChanges();
   }
 
+  /** Tape le montant et le valide : on arrive au chèque à relire. */
+  function writeRefund(amount: string): void {
+    press('m-refund');
+    type('m-refund-amount', amount);
+    fixture.detectChanges();
+    press('m-refund-next');
+  }
+
   it('annule seulement après confirmation', fakeAsync(() => {
     login();
     press('m-cancel');
     expect(api.cancelled).toEqual([]);
-    expect(button('m-cancel').textContent).toContain('Confirmer');
+    expect(button('cheque-words').textContent).toContain('cent vingt dirhams');
+    press('m-cancel-keep');
+    expect(api.cancelled).toEqual([]);
+    expect(button('m-cancel-yes')).toBeNull();
 
     press('m-cancel');
+    press('m-cancel-yes');
     expect(api.cancelled).toEqual(['t1']);
     expect(el.textContent).toContain('Transaction CMD-3 annulée.');
     expect(button('m-cancel')).toBeNull();
   }));
 
+  it('160 tapé au lieu de 150 : le montant se relit en lettres et se corrige avant de partir', fakeAsync(() => {
+    Object.assign(api.pageResult.content[0], { status: 'CAPTUREE', amountCents: 20000, capturedAmountCents: 20000 });
+    login();
+    writeRefund('160');
+    expect(api.refunds).toEqual([]);
+    expect(button('cheque-words').textContent).toContain('cent soixante dirhams');
+    expect(button('m-refund-kept').textContent).toContain('40,00');
+    expect(document.activeElement).toBe(button('m-refund-edit')); // Entrée tapée deux fois n'envoie rien
+
+    press('m-refund-edit');
+    expect((button('m-refund-amount') as unknown as HTMLInputElement).value).toBe('160');
+    type('m-refund-amount', '150');
+    fixture.detectChanges();
+    press('m-refund-next');
+    expect(button('cheque-words').textContent).toContain('cent cinquante dirhams');
+    press('m-refund-send');
+    expect(api.refunds.map((r) => r.amountCents)).toEqual([15000]);
+    expect(button('m-refund-send')).toBeNull();
+  }));
+
   it('sans réponse, renvoie le même remboursement (même identifiant, même montant)', fakeAsync(() => {
     Object.assign(api.pageResult.content[0], { status: 'CAPTUREE', capturedAmountCents: 12000 });
     login();
-    press('m-refund');
-    type('m-refund-amount', '50,5');
+    writeRefund('50,5');
     api.refundError = 'UNAVAILABLE';
     press('m-refund-send');
+    expect(button('m-refund-error').textContent).toContain('pas de réponse');
+    expect(button('m-refund-edit')).toBeNull(); // déjà parti : le montant ne change plus
     api.refundError = null;
     press('m-refund-send');
 
@@ -316,11 +353,13 @@ describe('Espace commerçant (CFL-57)', () => {
   it('refuse un montant supérieur au reste remboursable', fakeAsync(() => {
     Object.assign(api.pageResult.content[0], { status: 'CAPTUREE', capturedAmountCents: 12000, refundedAmountCents: 5000 });
     login();
-    press('m-refund');
-    type('m-refund-amount', '70,01');
+    writeRefund('70,01');
+    expect(button('m-refund-invalid').textContent).toContain('Montant invalide');
+    expect(button('m-refund-send')).toBeNull();
+    press('m-refund-all');
+    press('m-refund-next');
     press('m-refund-send');
-    expect(api.refunds).toEqual([]);
-    expect(el.textContent).toContain('Montant invalide');
+    expect(api.refunds.map((r) => r.amountCents)).toEqual([7000]);
   }));
 
   it('reprend un remboursement resté sans réponse après rechargement', fakeAsync(() => {
@@ -333,14 +372,16 @@ describe('Espace commerçant (CFL-57)', () => {
     expect(api.refunds).toEqual([{ refundId: 'r-1', amountCents: 3000 }]);
   }));
 
-  it('rouvrir le formulaire après une réponse perdue reprend le même remboursement', fakeAsync(() => {
+  it('rouvrir la fenêtre après une réponse perdue reprend le même remboursement', fakeAsync(() => {
     Object.assign(api.pageResult.content[0], { status: 'CAPTUREE', capturedAmountCents: 12000 });
     login();
-    press('m-refund');
-    type('m-refund-amount', '50,00');
+    writeRefund('50,00');
     api.refundError = 'NETWORK';
     press('m-refund-send');
     api.refundError = null;
+    el.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true })); // touche Échap
+    fixture.detectChanges();
+    expect(button('m-refund-send')).toBeNull();
     press('m-refund');
     press('m-refund-send');
     expect(api.refunds.length).toBe(2);

@@ -63,6 +63,7 @@ cartes masquées.
 | `GET` | `/api/transactions/daily-statement?date=AAAA-MM-JJ` | JWT MERCHANT : relevé journalier, totaux par statut en centimes (CFL-59) |
 | `GET` | `/api/transactions/daily-statement.csv?date=AAAA-MM-JJ` | JWT MERCHANT : le même relevé en CSV (CFL-59) |
 | `POST` | `/api/transactions/terminal` | JWT MERCHANT : paiement au terminal, canal `POS`, sans CVV ni code (CFL-37) |
+| `POST` | `/api/transactions/terminal/qr` (corps `{orderReference, amountCents, token, cryptogram}`) | JWT MERCHANT : paiement par le QR code du téléphone, canal `MOBILE_WALLET` (CFL-37, format : [docs/qr-portefeuille.md](docs/qr-portefeuille.md)) |
 | `PUT` | `/api/merchants/{merchantId}/users/{userId}` | JWT ADMIN : rattache un utilisateur MERCHANT à un commerçant |
 
 **Espace Agence (CFL-72)**, écran `/banque/agence` d'Atlas Banque :

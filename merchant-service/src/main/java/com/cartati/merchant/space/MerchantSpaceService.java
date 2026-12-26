@@ -108,6 +108,11 @@ public class MerchantSpaceService {
     }
 
     /** CFL-37 : le commerçant vient du compte connecté, jamais de la requête. */
+    public TransactionResponse payByPhone(UUID userId, String role, QrPaymentRequest request) {
+        return transactionService.createByPhone(merchantOf(userId, role), request.orderReference(),
+                request.amountCents(), request.token(), request.cryptogram());
+    }
+
     public TransactionResponse payAtTerminal(UUID userId, String role, TerminalPaymentRequest request) {
         return transactionService.createAtTerminal(new CreateTransactionRequest(
                 merchantOf(userId, role), request.orderReference(), request.amountCents(), "MAD",

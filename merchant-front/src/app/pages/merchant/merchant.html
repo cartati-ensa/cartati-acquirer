@@ -89,23 +89,25 @@
   }
 
   @if (refunding(); as r) {
-    <form class="panel refund" (submit)="$event.preventDefault(); refund()" novalidate data-testid="m-refund-form">
-      <label class="field">
-        <span>Rembourser la commande {{ r.transaction.orderReference }} (MAD)</span>
-        <input [formControl]="refundAmount" inputmode="decimal" autocomplete="off" data-testid="m-refund-amount" />
-        <small>
-          @if (r.amountCents) {
-            Montant figé : ce remboursement a déjà été envoyé à la banque.
-          } @else {
-            Maximum {{ formatMad(refundable(r.transaction)) }}.
-          }
-        </small>
-      </label>
-      <button type="submit" class="btn btn-small" [disabled]="busy() !== null" data-testid="m-refund-send">
-        {{ busy() ? 'Remboursement…' : 'Rembourser' }}
-      </button>
-      <button type="button" class="btn btn-small btn-secondary" [disabled]="busy() !== null" (click)="closeRefund()">Fermer</button>
-    </form>
+    <app-refund-dialog [transaction]="r.transaction" [sentCents]="r.sentCents" [busy]="busy() !== null" [error]="refundError()"
+                       (send)="refund($event)" (closed)="closeRefund()" />
+  }
+
+  @if (confirmingCancel(); as t) {
+    <app-check-dialog [label]="'Annuler la commande ' + t.orderReference" [locked]="busy() !== null" (closed)="confirmingCancel.set(null)">
+      <h2>Annuler ce paiement ?</h2>
+      <app-cheque [cents]="t.amountCents" [barred]="true" intro="Vous n’encaisserez pas">
+        <p>Commande {{ t.orderReference }}, {{ cardLabel(t.maskedPan) }}</p>
+      </app-cheque>
+      <p class="after">L’argent réservé redevient disponible pour le client. Pour l’encaisser, il devra payer de nouveau.</p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" autofocus [disabled]="busy() !== null" (click)="confirmingCancel.set(null)"
+                data-testid="m-cancel-keep">Garder le paiement</button>
+        <button type="button" class="btn btn-danger" [disabled]="busy() !== null" (click)="cancel(t.transactionId)" data-testid="m-cancel-yes">
+          {{ busy() ? 'Annulation…' : 'Annuler le paiement' }}
+        </button>
+      </div>
+    </app-check-dialog>
   }
 
   @if (result(); as page) {
@@ -125,7 +127,7 @@
               <td data-label="Date">{{ t.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
               <td data-label="Commande">{{ t.orderReference }}</td>
               <td data-label="Montant" class="amount">{{ formatMad(t.amountCents) }}</td>
-              <td data-label="Carte" class="pan">{{ t.maskedPan }}</td>
+              <td data-label="Carte" class="pan">{{ cardLabel(t.maskedPan) }}</td>
               <td data-label="Statut">
                 <span class="badge" [attr.data-status]="t.status">{{ statusLabel(t.status) }}</span>
                 @if (t.refusalCode) {
@@ -144,8 +146,8 @@
                 }
                 @if (t.status === 'AUTORISEE' || t.status === 'EN_ATTENTE') {
                   <button type="button" class="btn btn-small btn-secondary" [disabled]="capturing() !== null || busy() !== null"
-                          (click)="cancel(t.transactionId)" data-testid="m-cancel">
-                    {{ busy() === t.transactionId ? 'Annulation…' : confirmingCancel() === t.transactionId ? 'Confirmer l’annulation' : 'Annuler' }}
+                          (click)="askCancel(t)" data-testid="m-cancel">
+                    Annuler
                   </button>
                 }
                 @if (refundable(t) > 0) {

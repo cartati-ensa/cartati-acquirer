@@ -7,28 +7,32 @@ import { environment } from '../../../environments/environment';
 import { digitsOnly, formatCardNumber, formatExpiry, isLuhnValid } from '../../core/card';
 import { declineMessage } from '../../core/decline-messages';
 import { MerchantApi } from '../../core/merchant-api';
-import { MerchantApiError, TerminalPayment } from '../../core/merchant-space.models';
+import { MerchantApiError, PhonePayment, TerminalPayment } from '../../core/merchant-space.models';
 import { formatMad } from '../../core/money';
 import { PaymentApi } from '../../core/payment-api';
 import { PaymentResult } from '../../core/payment.models';
+import { WalletCode } from '../../core/wallet-qr';
 import { Icon } from '../../shared/icon';
+import { PhoneReader } from './phone-reader';
 
 type Step = 'amount' | 'card' | 'busy' | 'done' | 'unknown';
 
 interface Ticket extends PaymentResult {
   reference: string;
   at: Date;
+  phone: boolean;
 }
 
 const MAX_DIGITS = 8; // 999 999,99 MAD
 
 /**
- * CFL-37 : terminal de paiement simulé. Le commerçant tape le montant, le client insère sa carte, le ticket sort.
+ * CFL-37 : terminal de paiement simulé. Le commerçant tape le montant, le client insère sa carte
+ * ou montre le QR code de son téléphone, le ticket sort.
  * Le numéro de carte reste dans cet écran le temps du paiement, puis il est effacé.
  */
 @Component({
   selector: 'app-terminal',
-  imports: [DatePipe, Icon],
+  imports: [DatePipe, Icon, PhoneReader],
   templateUrl: './terminal.html',
   styleUrl: './terminal.scss',
 })
@@ -44,10 +48,11 @@ export class Terminal {
   protected readonly keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0'];
   protected readonly merchantName = environment.merchantName;
   protected readonly formatMad = formatMad;
-  protected readonly declineMessage = declineMessage;
 
   readonly step = signal<Step>('amount');
   readonly cents = signal(0);
+  /** Le client paie avec son téléphone au lieu de sa carte. */
+  readonly phone = signal(false);
   protected readonly cardNumber = signal('');
   protected readonly expiry = signal('');
   protected readonly cardError = signal('');
@@ -64,7 +69,7 @@ export class Terminal {
   protected readonly accepted = computed(() => !!this.ticket() && isAccepted(this.ticket()!));
 
   /** Gardé tant que l'issue est inconnue : réessayer relit le même paiement, il n'en crée pas un deuxième. */
-  private payment: TerminalPayment | null = null;
+  private payment: TerminalPayment | PhonePayment | null = null;
   private polling?: Subscription;
 
   constructor() {
@@ -149,6 +154,19 @@ export class Terminal {
     this.cardError.set('');
   }
 
+  usePhone(phone: boolean): void {
+    this.cardError.set('');
+    this.phone.set(phone);
+  }
+
+  showCode({ token, cryptogram }: WalletCode): void {
+    if (this.step() !== 'card') {
+      return;
+    }
+    this.payment = { orderReference: newReference(), amountCents: this.cents(), token, cryptogram };
+    this.send();
+  }
+
   insertCard(event: Event): void {
     event.preventDefault();
     if (this.step() !== 'card') {
@@ -166,7 +184,7 @@ export class Terminal {
       return;
     }
     this.payment = {
-      orderReference: `TPE-${crypto.randomUUID().slice(0, 13).toUpperCase()}`,
+      orderReference: newReference(),
       amountCents: this.cents(), cardNumber, expiryMonth: month, expiryYear: 2000 + year,
     };
     this.send();
@@ -178,7 +196,9 @@ export class Terminal {
     }
     this.step.set('busy');
     this.message.set('');
-    this.merchant.payAtTerminal(this.token(), this.payment).subscribe({
+    const request = 'token' in this.payment
+      ? this.merchant.payByPhone(this.token(), this.payment) : this.merchant.payAtTerminal(this.token(), this.payment);
+    request.subscribe({
       next: (result) => this.receive(result),
       error: (error: MerchantApiError) => {
         if (error === 'UNAUTHORIZED') {
@@ -187,6 +207,7 @@ export class Terminal {
           this.payment = null;
           this.step.set('card');
           this.cardError.set(error === 'FORBIDDEN' ? 'Aucun commerce n’est rattaché à ce compte.'
+            : this.phone() ? 'Ce QR code a été refusé. Demandez au client d’en afficher un nouveau.'
             : 'Le terminal a refusé ces informations. Vérifiez la carte.');
         } else {
           this.lost();
@@ -218,12 +239,12 @@ export class Terminal {
   }
 
   private lost(): void {
-    this.message.set('La banque n’a pas répondu. Ne redemandez pas la carte : vérifiez d’abord ce paiement. Il est aussi dans vos transactions.');
+    this.message.set('La banque n’a pas répondu. Ne refaites pas payer le client : vérifiez d’abord ce paiement. Il est aussi dans vos transactions.');
     this.step.set('unknown');
   }
 
   private print(result: PaymentResult): void {
-    const ticket: Ticket = { ...result, reference: this.payment?.orderReference ?? '', at: new Date() };
+    const ticket: Ticket = { ...result, reference: this.payment?.orderReference ?? '', at: new Date(), phone: this.phone() };
     this.ticket.set(ticket);
     this.tickets.update((list) => [ticket, ...list]);
     this.forgetCard();
@@ -262,6 +283,7 @@ export class Terminal {
   private reset(): void {
     this.forgetCard();
     this.cents.set(0);
+    this.phone.set(false);
     this.ticket.set(null);
     this.captureError.set('');
     this.step.set('amount');
@@ -275,10 +297,20 @@ export class Terminal {
   }
 
   protected last4(ticket: Ticket): string {
-    return `•••• ${ticket.maskedPan.slice(-4)}`;
+    return /\d{4}$/.test(ticket.maskedPan ?? '') ? `•••• ${ticket.maskedPan.slice(-4)}` : 'Téléphone';
+  }
+
+  protected why(ticket: Ticket): string {
+    return ticket.phone && ticket.declineCode === 'SUSPICION_FRAUDE'
+      ? 'Refusé par sécurité. Un QR code sert une seule fois, pendant 2 minutes : demandez-en un nouveau.'
+      : declineMessage(ticket.declineCode);
   }
 
   protected isAccepted = isAccepted;
+}
+
+function newReference(): string {
+  return `TPE-${crypto.randomUUID().slice(0, 13).toUpperCase()}`;
 }
 
 function isAccepted(result: PaymentResult): boolean {

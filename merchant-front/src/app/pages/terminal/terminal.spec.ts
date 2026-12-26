@@ -1,10 +1,12 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { of, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { MerchantApi } from '../../core/merchant-api';
 import { MerchantTransaction } from '../../core/merchant-space.models';
 import { PaymentApi } from '../../core/payment-api';
 import { PaymentResult } from '../../core/payment.models';
+import { PhoneReader } from './phone-reader';
 import { Terminal } from './terminal';
 
 const CARD = '4000000000000010';
@@ -21,7 +23,7 @@ describe('Terminal de paiement (CFL-37)', () => {
   let payments: jasmine.SpyObj<PaymentApi>;
 
   beforeEach(() => {
-    merchant = jasmine.createSpyObj('MerchantApi', ['payAtTerminal', 'capture']);
+    merchant = jasmine.createSpyObj('MerchantApi', ['payAtTerminal', 'payByPhone', 'capture']);
     payments = jasmine.createSpyObj('PaymentApi', ['status']);
     TestBed.configureTestingModule({
       imports: [Terminal],
@@ -142,5 +144,49 @@ describe('Terminal de paiement (CFL-37)', () => {
     merchant.payAtTerminal.and.returnValue(throwError(() => 'UNAUTHORIZED'));
     pay();
     expect(expired).toBeTrue();
+  });
+
+  // --- QR code du téléphone ---
+
+  const CODE = { token: 'tok_0123456789abcdef', cryptogram: 'A1B2C3D4E5F6A7B8' };
+  const reader = () => fixture.debugElement.query(By.directive(PhoneReader)).componentInstance as PhoneReader;
+  const show = (text: string) => {
+    reader().receive(text);
+    fixture.detectChanges();
+  };
+
+  it('le QR code part tout de suite, sans aucune carte, et son ticket donne la carte masquée', () => {
+    merchant.payByPhone.and.returnValue(of(result()));
+    press('t-4', 't-5', 't-5', 't-0', 't-ok', 't-phone');
+    show('https://exemple.ma/menu');
+    expect(merchant.payByPhone).not.toHaveBeenCalled();
+    expect(get('t-qr-tip').textContent).toContain('n’est pas un paiement');
+
+    show(`CARTATI1:${CODE.token}:${CODE.cryptogram}`);
+    expect(merchant.payByPhone.calls.mostRecent().args[1]).toEqual(jasmine.objectContaining({ amountCents: 4550, ...CODE }));
+    expect(merchant.payAtTerminal).not.toHaveBeenCalled();
+    expect(get('t-ticket').textContent).toContain('Téléphone•••• 0010');
+
+    press('t-ok');
+    expect(fixture.componentInstance.phone()).toBeFalse(); // le client suivant repart de la carte
+  });
+
+  it('QR déjà utilisé : explique qu’il en faut un nouveau, même sans carte connue', () => {
+    merchant.payByPhone.and.returnValue(of(result({
+      status: 'REFUSEE', declineCode: 'SUSPICION_FRAUDE', authorizationCode: null, maskedPan: 'TELEPHONE',
+    })));
+    press('t-1', 't-ok', 't-phone');
+    show(`CARTATI1:${CODE.token}:${CODE.cryptogram}`);
+    expect(get('t-ticket').textContent).toContain('demandez-en un nouveau');
+  });
+
+  it('QR sans réponse : vérifier reprend la même référence', () => {
+    merchant.payByPhone.and.returnValue(throwError(() => 'NETWORK'));
+    press('t-1', 't-ok', 't-phone');
+    show(`CARTATI1:${CODE.token}:${CODE.cryptogram}`);
+    const first = merchant.payByPhone.calls.mostRecent().args[1];
+    merchant.payByPhone.and.returnValue(of(result()));
+    press('t-ok');
+    expect(merchant.payByPhone.calls.mostRecent().args[1]).toEqual(first);
   });
 });

@@ -56,6 +56,20 @@ public class TransactionService {
 
     private static final SalesPoint ONLINE = new SalesPoint("ECOMMERCE", "WEB-01");
     private static final SalesPoint TERMINAL = new SalesPoint("POS", "TPE-01");
+    private static final SalesPoint TERMINAL_QR = new SalesPoint("MOBILE_WALLET", "TPE-01");
+
+    /** Ce qui identifie une commande ; maskedPan vaut {@link Transaction#PHONE} pour un paiement par QR code. */
+    private record Order(String merchantId, String orderReference, long amountCents, String currency,
+                         String maskedPan) {
+    }
+
+    /** Moyen de paiement transmis au switch, jamais conservé : une carte ou un QR code. */
+    private record Means(SwitchRequest.CardData card, SwitchRequest.WalletData wallet) {
+        @Override
+        public String toString() {
+            return "Means[redacted]";
+        }
+    }
 
     private final TransactionRepository repository;
     private final SwitchClient switchClient;
@@ -90,24 +104,39 @@ public class TransactionService {
         return create(req, TERMINAL);
     }
 
-    private TransactionResponse create(CreateTransactionRequest req, SalesPoint point) {
-        String maskedPan = PanMasker.mask(req.cardNumber());
+    /**
+     * CFL-37 : le client montre le QR code de son téléphone. A transmet le token et le cryptogramme sans les
+     * garder ; c'est token-service, derrière le switch, qui refuse un QR déjà utilisé ou expiré.
+     */
+    public TransactionResponse createByPhone(String merchantId, String orderReference, long amountCents,
+                                             String token, String cryptogram) {
+        return pay(new Order(merchantId, orderReference, amountCents, "MAD", Transaction.PHONE), TERMINAL_QR,
+                new Means(null, new SwitchRequest.WalletData(token, cryptogram)));
+    }
 
+    private TransactionResponse create(CreateTransactionRequest req, SalesPoint point) {
+        return pay(new Order(req.merchantId(), req.orderReference(), req.amountCents(), req.currency(),
+                        PanMasker.mask(req.cardNumber())), point,
+                new Means(new SwitchRequest.CardData(req.cardNumber().replaceAll("\\s", ""),
+                        req.expiryMonth(), req.expiryYear(), req.cvv()), null));
+    }
+
+    private TransactionResponse pay(Order req, SalesPoint point, Means means) {
         Optional<Transaction> existing =
                 repository.findByMerchantIdAndOrderReference(req.merchantId(), req.orderReference());
         if (existing.isPresent()) {
-            return replay(existing.get(), req, maskedPan);
+            return replay(existing.get(), req);
         }
 
         Transaction t = new Transaction(req.merchantId(), req.orderReference(),
-                Money.fromCents(req.amountCents()), req.currency(), maskedPan);
+                Money.fromCents(req.amountCents()), req.currency(), req.maskedPan());
         try {
             repository.saveAndFlush(t);
         } catch (DataIntegrityViolationException concurrentInsert) {
             Transaction winner = repository
                     .findByMerchantIdAndOrderReference(req.merchantId(), req.orderReference())
                     .orElseThrow(() -> concurrentInsert);
-            return replay(winner, req, maskedPan);
+            return replay(winner, req);
         }
 
         MDC.put("transactionId", t.getTransactionId());
@@ -118,7 +147,7 @@ public class TransactionService {
         }
 
         // Appel switch hors @Transactional ; la décision est appliquée sur une relecture fraîche.
-        Transaction decided = callSwitch(t, req, point);
+        Transaction decided = callSwitch(t, point, means);
 
         return TransactionResponse.from(decided);
     }
@@ -434,15 +463,14 @@ public class TransactionService {
      * Appel au switch (hors transaction Spring).
      * Timeout ou erreur réseau : la transaction reste EN_ATTENTE, jamais AUTORISEE par défaut.
      */
-    private Transaction callSwitch(Transaction t, CreateTransactionRequest req, SalesPoint point) {
+    private Transaction callSwitch(Transaction t, SalesPoint point, Means means) {
         SwitchRequest switchReq = new SwitchRequest(
                 t.getTransactionId(),
                 t.getAmountCents(),
                 t.getCurrency(),
                 point.channel(),
-                new SwitchRequest.CardData(
-                        req.cardNumber().replaceAll("\\s", ""),
-                        req.expiryMonth(), req.expiryYear(), req.cvv()),
+                means.card(),
+                means.wallet(),
                 new SwitchRequest.MerchantData(
                         t.getMerchantId(), "", point.terminalId(), null, "MA"),
                 Instant.now());
@@ -505,6 +533,7 @@ public class TransactionService {
             }
             t.applyDecision(next, declineCode, resp.otpRequired(), resp.authorizationCode(),
                     resp.otpExpiresAt(), resp.message());
+            t.learnCard(resp.maskedPan());
             try {
                 repository.saveAndFlush(t);
                 log.info("Switch répondu status={} declineCode={} otpRequired={}", next, declineCode, t.isOtpRequired());
@@ -518,10 +547,11 @@ public class TransactionService {
                 .orElseThrow(() -> new TransactionNotFoundException(transactionId));
     }
 
-    private static TransactionResponse replay(Transaction existing, CreateTransactionRequest req, String maskedPan) {
+    private static TransactionResponse replay(Transaction existing, Order req) {
         boolean sameContent = Money.same(existing.getAmount(), Money.fromCents(req.amountCents()))
                 && existing.getCurrency().equals(req.currency())
-                && existing.getMaskedPan().equals(maskedPan);
+                // Au téléphone, la carte a pu être complétée par la banque entre les deux demandes
+                && (Transaction.PHONE.equals(req.maskedPan()) || existing.getMaskedPan().equals(req.maskedPan()));
         if (!sameContent) {
             throw new IdempotencyConflictException(req.merchantId(), req.orderReference());
         }
