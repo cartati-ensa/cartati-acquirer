@@ -6,6 +6,7 @@ import com.cartati.merchant.client.dto.SwitchRefundResponse;
 import com.cartati.merchant.client.dto.SwitchRequest;
 import com.cartati.merchant.client.dto.SwitchResponse;
 import com.cartati.merchant.masking.PanMasker;
+import com.cartati.merchant.metrics.PaymentMetrics;
 import com.cartati.merchant.money.Money;
 import com.cartati.merchant.transaction.dto.CreateTransactionRequest;
 import com.cartati.merchant.transaction.dto.TransactionResponse;
@@ -73,11 +74,13 @@ public class TransactionService {
 
     private final TransactionRepository repository;
     private final SwitchClient switchClient;
+    private final PaymentMetrics metrics;
     private Clock clock = Clock.systemUTC();
 
-    public TransactionService(TransactionRepository repository, SwitchClient switchClient) {
+    public TransactionService(TransactionRepository repository, SwitchClient switchClient, PaymentMetrics metrics) {
         this.repository = repository;
         this.switchClient = switchClient;
+        this.metrics = metrics;
     }
 
     /** Tests uniquement : horloge contrôlée. */
@@ -132,6 +135,7 @@ public class TransactionService {
                 Money.fromCents(req.amountCents()), req.currency(), req.maskedPan());
         try {
             repository.saveAndFlush(t);
+            metrics.recordPaymentCreated();
         } catch (DataIntegrityViolationException concurrentInsert) {
             Transaction winner = repository
                     .findByMerchantIdAndOrderReference(req.merchantId(), req.orderReference())
@@ -242,6 +246,7 @@ public class TransactionService {
             fresh.markCaptured(Money.fromCents(cents));
             try {
                 repository.saveAndFlush(fresh);
+                metrics.recordStatusTransition(TransactionStatus.AUTORISEE, fresh.getStatus());
                 log.info("Transaction capturée amountCents={}", cents);
                 return TransactionResponse.from(fresh);
             } catch (ObjectOptimisticLockingFailureException concurrent) {
@@ -407,9 +412,11 @@ public class TransactionService {
         ObjectOptimisticLockingFailureException last = null;
         for (int attempt = 1; attempt <= MAX_APPLY_ATTEMPTS; attempt++) {
             Transaction t = load(transactionId);
+            TransactionStatus previousStatus = t.getStatus();
             change.accept(t);
             try {
                 repository.saveAndFlush(t);
+                metrics.recordStatusTransition(previousStatus, t.getStatus());
                 return t;
             } catch (ObjectOptimisticLockingFailureException concurrent) {
                 last = concurrent;
@@ -531,11 +538,13 @@ public class TransactionService {
                 log.warn("Transition refusée {} -> {} : réponse switch ignorée", t.getStatus(), next);
                 return t;
             }
+            TransactionStatus previousStatus = t.getStatus();
             t.applyDecision(next, declineCode, resp.otpRequired(), resp.authorizationCode(),
                     resp.otpExpiresAt(), resp.message());
             t.learnCard(resp.maskedPan());
             try {
                 repository.saveAndFlush(t);
+                metrics.recordStatusTransition(previousStatus, t.getStatus());
                 log.info("Switch répondu status={} declineCode={} otpRequired={}", next, declineCode, t.isOtpRequired());
                 return t;
             } catch (ObjectOptimisticLockingFailureException concurrent) {

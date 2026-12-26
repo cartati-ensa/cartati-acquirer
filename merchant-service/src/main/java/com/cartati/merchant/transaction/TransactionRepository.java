@@ -10,6 +10,12 @@ import java.util.Optional;
 public interface TransactionRepository extends JpaRepository<Transaction, String>, JpaSpecificationExecutor<Transaction> {
     Optional<Transaction> findByMerchantIdAndOrderReference(String merchantId, String orderReference);
 
+    @Query("""
+            select new com.cartati.merchant.transaction.TransactionStatusCount(t.status, count(t))
+            from Transaction t
+            group by t.status""")
+    List<TransactionStatusCount> currentCountsByStatus();
+
     /** CFL-58 : paiements sans décision et sans OTP demandé, créés avant la date donnée. */
     List<Transaction> findTop50ByStatusAndOtpRequiredFalseAndCreatedAtBeforeOrderByCreatedAtAsc(
             TransactionStatus status, Instant before);

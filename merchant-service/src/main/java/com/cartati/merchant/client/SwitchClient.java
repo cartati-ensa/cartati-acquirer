@@ -1,5 +1,7 @@
 package com.cartati.merchant.client;
 
+import com.cartati.merchant.metrics.PaymentMetrics;
+import com.cartati.merchant.metrics.PaymentMetrics.SwitchOperation;
 import com.cartati.merchant.client.dto.SwitchRefundResponse;
 import com.cartati.merchant.client.dto.SwitchRequest;
 import com.cartati.merchant.client.dto.SwitchResponse;
@@ -27,12 +29,14 @@ import java.util.Map;
 public class SwitchClient {
 
     private final RestClient restClient;
+    private final PaymentMetrics metrics;
 
     @Autowired
     public SwitchClient(
             RestClient.Builder builder,
             @Value("${switch.url}") String switchUrl,
-            @Value("${switch.timeout-ms:8000}") int timeoutMs) {
+            @Value("${switch.timeout-ms:8000}") int timeoutMs,
+            PaymentMetrics metrics) {
 
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(timeoutMs);
@@ -43,6 +47,7 @@ public class SwitchClient {
                 .baseUrl(switchUrl)
                 .requestInterceptor(SwitchClient::forwardCorrelationId)
                 .build();
+        this.metrics = metrics;
     }
 
     /** Contrat A→B : X-Correlation-Id (posé par la Gateway) transmis inchangé, pour suivre un paiement de A à C. */
@@ -56,8 +61,9 @@ public class SwitchClient {
     }
 
     /** Constructeur pour les tests : RestClient déjà configuré (mock). */
-    SwitchClient(RestClient restClient) {
+    SwitchClient(RestClient restClient, PaymentMetrics metrics) {
         this.restClient = restClient;
+        this.metrics = metrics;
     }
 
     /**
@@ -66,22 +72,22 @@ public class SwitchClient {
      * → la transaction reste EN_ATTENTE côté A.
      */
     public SwitchResponse authorize(SwitchRequest request) {
-        return restClient.post()
+        return metrics.measureSwitchCall(SwitchOperation.AUTHORIZE, () -> restClient.post()
                 .uri("/api/v1/authorizations")
                 .header("X-Transaction-Id", request.transactionId())
                 .body(request)
                 .retrieve()
-                .body(SwitchResponse.class);
+                .body(SwitchResponse.class));
     }
 
     /** Envoie l'OTP saisi par le porteur (contrat A→B : POST /api/v1/authorizations/{id}/otp). */
     public SwitchResponse submitOtp(String transactionId, String otp) {
-        return restClient.post()
+        return metrics.measureSwitchCall(SwitchOperation.SUBMIT_OTP, () -> restClient.post()
                 .uri("/api/v1/authorizations/{transactionId}/otp", transactionId)
                 .header("X-Transaction-Id", transactionId)
                 .body(Map.of("otp", otp))
                 .retrieve()
-                .body(SwitchResponse.class);
+                .body(SwitchResponse.class));
     }
 
     /**
@@ -89,11 +95,11 @@ public class SwitchClient {
      * prise côté émetteur sans action du porteur (ex. expiration d'un OTP jamais soumis).
      */
     public SwitchResponse getState(String transactionId) {
-        return restClient.get()
+        return metrics.measureSwitchCall(SwitchOperation.GET_STATE, () -> restClient.get()
                 .uri("/api/v1/authorizations/{transactionId}", transactionId)
                 .header("X-Transaction-Id", transactionId)
                 .retrieve()
-                .body(SwitchResponse.class);
+                .body(SwitchResponse.class));
     }
 
     /**
@@ -101,22 +107,22 @@ public class SwitchClient {
      * POST /api/v1/authorizations/{id}/capture, corps {"amount": centimes}).
      */
     public SwitchResponse capture(String transactionId, long amountCents) {
-        return restClient.post()
+        return metrics.measureSwitchCall(SwitchOperation.CAPTURE, () -> restClient.post()
                 .uri("/api/v1/authorizations/{transactionId}/capture", transactionId)
                 .header("X-Transaction-Id", transactionId)
                 .body(Map.of("amount", amountCents))
                 .retrieve()
-                .body(SwitchResponse.class);
+                .body(SwitchResponse.class));
     }
 
     /** CFL-58 : annulation avant capture (contrat A→B : POST /api/v1/authorizations/{id}/cancel). */
     public SwitchResponse cancel(String transactionId, CancelReason reason) {
-        return restClient.post()
+        return metrics.measureSwitchCall(SwitchOperation.CANCEL, () -> restClient.post()
                 .uri("/api/v1/authorizations/{transactionId}/cancel", transactionId)
                 .header("X-Transaction-Id", transactionId)
                 .body(Map.of("reason", reason.name()))
                 .retrieve()
-                .body(SwitchResponse.class);
+                .body(SwitchResponse.class));
     }
 
     /**
@@ -124,11 +130,11 @@ public class SwitchClient {
      * refundId ne rembourse pas deux fois.
      */
     public SwitchRefundResponse refund(String transactionId, String refundId, long amountCents) {
-        return restClient.post()
+        return metrics.measureSwitchCall(SwitchOperation.REFUND, () -> restClient.post()
                 .uri("/api/v1/authorizations/{transactionId}/refunds", transactionId)
                 .header("X-Transaction-Id", transactionId)
                 .body(Map.of("refundId", refundId, "amount", amountCents))
                 .retrieve()
-                .body(SwitchRefundResponse.class);
+                .body(SwitchRefundResponse.class));
     }
 }

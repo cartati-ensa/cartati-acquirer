@@ -22,6 +22,7 @@ import com.cartati.merchant.transaction.Transaction;
 import com.cartati.merchant.transaction.TransactionRepository;
 import com.cartati.merchant.transaction.TransactionService;
 import com.cartati.merchant.transaction.TransactionStatus;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,6 +49,7 @@ class CancelRefundTest {
     @Autowired TransactionRepository transactions;
     @Autowired MerchantUserRepository merchantUsers;
     @Autowired TransactionService service;
+    @Autowired MeterRegistry meterRegistry;
     @MockBean SwitchClient switchClient;
 
     private final UUID merchantUser = UUID.randomUUID();
@@ -116,12 +118,16 @@ class CancelRefundTest {
     @Test
     void annulation_avant_capture_puis_rejeu_sans_nouvel_appel() throws Exception {
         String id = authorized("M-0001");
+        double transitionsBefore = meterRegistry.counter("cartati.payment.status.transitions",
+                "status", "ANNULEE").count();
         when(switchClient.cancel(id, CancelReason.MERCHANT_CANCEL)).thenReturn(state(id, "ANNULEE", false));
 
         cancel(id).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ANNULEE"));
         cancel(id).andExpect(status().isOk());
 
         verify(switchClient, times(1)).cancel(id, CancelReason.MERCHANT_CANCEL);
+        assertThat(meterRegistry.counter("cartati.payment.status.transitions",
+                "status", "ANNULEE").count() - transitionsBefore).isEqualTo(1);
     }
 
     @Test
@@ -180,6 +186,8 @@ class CancelRefundTest {
     @Test
     void remboursements_partiels_jusqu_au_montant_capture() throws Exception {
         String id = captured();
+        double transitionsBefore = meterRegistry.counter("cartati.payment.status.transitions",
+                "status", "REMBOURSEE").count();
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
         when(switchClient.refund(id, first.toString(), 5000)).thenReturn(accepted(id, first, 5000, 5000));
@@ -197,6 +205,8 @@ class CancelRefundTest {
         // Réponse perdue côté écran : le même refundId renvoyé ne rappelle pas la banque
         refund(id, second, 3000).andExpect(status().isOk());
         verify(switchClient, times(1)).refund(id, second.toString(), 3000);
+        assertThat(meterRegistry.counter("cartati.payment.status.transitions",
+                "status", "REMBOURSEE").count() - transitionsBefore).isEqualTo(1);
     }
 
     @Test

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.cartati.merchant.client.SwitchClient;
 import com.cartati.merchant.client.dto.SwitchResponse;
+import com.cartati.merchant.metrics.PaymentMetrics;
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -31,6 +32,7 @@ class TransactionServiceOverlapTest {
 
     @Mock TransactionRepository repository;
     @Mock SwitchClient switchClient;
+    @Mock PaymentMetrics metrics;
     @InjectMocks TransactionService service;
 
     private Transaction newTx() {
@@ -67,26 +69,35 @@ class TransactionServiceOverlapTest {
 
         assertThat(result.status()).isEqualTo(TransactionStatus.AUTORISEE); // état final préservé
         verify(repository, never()).saveAndFlush(any()); // aucune rétrogradation persistée
+        verify(metrics, never()).recordStatusTransition(any(), any());
     }
 
     /** Un conflit optimiste à l'application est repris sans rappeler le réseau (pas d'essai OTP en plus). */
     @Test
-    void optimisticConflictRetriesApplyWithoutCallingNetworkAgain() {
+    void optimisticConflictRetriesApplyWithoutCallingNetworkAgain() throws Exception {
         Transaction t = newTx();
         t.applyDecision(TransactionStatus.EN_ATTENTE, null, true, null, null, null);
         String id = t.getTransactionId();
+        Transaction firstApply = newTx();
+        setTransactionId(firstApply, id);
+        firstApply.applyDecision(TransactionStatus.EN_ATTENTE, null, true, null, null, null);
+        Transaction retryApply = newTx();
+        setTransactionId(retryApply, id);
+        retryApply.applyDecision(TransactionStatus.EN_ATTENTE, null, true, null, null, null);
 
-        when(repository.findById(id)).thenReturn(Optional.of(t));
+        when(repository.findById(id)).thenReturn(Optional.of(t), Optional.of(firstApply), Optional.of(retryApply));
         when(switchClient.submitOtp(id, "482913")).thenReturn(resp(id, "AUTORISEE", false, "A1B2C3", null));
         // 1re sauvegarde en conflit, 2e réussie
         when(repository.saveAndFlush(any()))
                 .thenThrow(new ObjectOptimisticLockingFailureException(Transaction.class, id))
-                .thenReturn(t);
+                .thenReturn(retryApply);
 
         var result = service.submitOtp(id, "482913");
 
         assertThat(result.status()).isEqualTo(TransactionStatus.AUTORISEE);
         verify(switchClient, times(1)).submitOtp(id, "482913"); // réseau appelé une seule fois
         verify(repository, times(2)).saveAndFlush(any());        // relecture + réapplication bornée
+        verify(metrics, times(1)).recordStatusTransition(TransactionStatus.EN_ATTENTE,
+                TransactionStatus.AUTORISEE);
     }
 }
