@@ -6,18 +6,11 @@ import { MerchantApiError, MerchantTransaction, TransactionFilters, TransactionP
 import { MerchantView, loadSession, saveSession } from '../../core/merchant-session';
 import { formatMad, parseMad } from '../../core/money';
 import { DeclineCode, TransactionStatus } from '../../core/payment.models';
+import { STATUS_LABELS } from '../../core/status-labels';
+import { Statement } from '../statement/statement';
 import { Terminal } from '../terminal/terminal';
 
 const PAGE_SIZE = 10;
-
-const STATUS_LABELS: Record<TransactionStatus, string> = {
-  EN_ATTENTE: 'En attente',
-  AUTORISEE: 'Acceptée',
-  REFUSEE: 'Refusée',
-  ANNULEE: 'Annulée',
-  CAPTUREE: 'Capturée',
-  REMBOURSEE: 'Remboursée',
-};
 
 const REFUSAL_LABELS: Record<DeclineCode, string> = {
   SOLDE_INSUFFISANT: 'Solde insuffisant',
@@ -35,7 +28,7 @@ const REFUSAL_LABELS: Record<DeclineCode, string> = {
  */
 @Component({
   selector: 'app-merchant-space',
-  imports: [ReactiveFormsModule, DatePipe, Terminal],
+  imports: [ReactiveFormsModule, DatePipe, Terminal, Statement],
   templateUrl: './merchant.html',
   styleUrl: './merchant.scss',
 })

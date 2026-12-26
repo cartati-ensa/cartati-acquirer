@@ -1,7 +1,10 @@
 import { Observable, delay, of, throwError } from 'rxjs';
 import { MerchantApi } from './merchant-api';
-import { LoginResult, MerchantTransaction, TerminalPayment, TransactionFilters, TransactionPage } from './merchant-space.models';
+import { DailyStatement, LoginResult, MerchantTransaction, TerminalPayment, TransactionFilters, TransactionPage } from './merchant-space.models';
+import { environment } from '../../environments/environment';
+import { sumCents } from './money';
 import { DeclineCode, PaymentResult, TransactionStatus } from './payment.models';
+import { STATUS_LABELS } from './status-labels';
 
 /** Mode démo (ng serve) : commerçant fictif, transactions générées dans le navigateur. */
 export class MockMerchantApi extends MerchantApi {
@@ -58,6 +61,34 @@ export class MockMerchantApi extends MerchantApi {
   }
 
   /** Mêmes cartes de test que la boutique : 0036 solde insuffisant, 0044 bloquée, 0051 banque muette. */
+  dailyStatement(_token: string, date: string): Observable<DailyStatement> {
+    return of(this.statement(date)).pipe(delay(150));
+  }
+
+  /** Version courte : le vrai fichier est produit par merchant-service. */
+  dailyStatementCsv(_token: string, date: string): Observable<Blob> {
+    const mad = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
+    const lines = this.statement(date).totals.map((t) => [t.status, t.count, mad(t.amountCents), mad(t.refundedCents)].join(';'));
+    return of(new Blob(['\uFEFF' + ['Statut;Nombre;Montant (MAD);Remboursé (MAD)', ...lines].join('\r\n')], { type: 'text/csv' }))
+      .pipe(delay(150));
+  }
+
+  private statement(date: string): DailyStatement {
+    const day = this.data.filter((t) => t.createdAt.startsWith(date));
+    const totals = (Object.keys(STATUS_LABELS) as TransactionStatus[]).map((status) => {
+      const found = day.filter((t) => t.status === status);
+      return {
+        status,
+        count: found.length,
+        amountCents: sumCents(found.map((t) => t.capturedAmountCents ?? t.amountCents)),
+        refundedCents: sumCents(found.map((t) => t.refundedAmountCents ?? 0)),
+      };
+    });
+    const capturedCents = sumCents(totals.filter((t) => t.status === 'CAPTUREE' || t.status === 'REMBOURSEE').map((t) => t.amountCents));
+    const refundedCents = sumCents(totals.map((t) => t.refundedCents));
+    return { merchantId: environment.merchantId, date, currency: 'MAD', totals, capturedCents, refundedCents, netCents: capturedCents - refundedCents };
+  }
+
   payAtTerminal(_token: string, payment: TerminalPayment): Observable<PaymentResult> {
     const pan = payment.cardNumber;
     const declineCode: DeclineCode | null = pan.endsWith('0036') ? 'SOLDE_INSUFFISANT'

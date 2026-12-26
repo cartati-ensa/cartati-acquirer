@@ -2,7 +2,8 @@
   "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
   "version": 1,
   "cli": {
-    "packageManager": "npm"
+    "packageManager": "npm",
+    "analytics": "ba925199-ab8b-46a0-8f5e-f37ee60b2085"
   },
   "newProjectRoot": "projects",
   "projects": {
@@ -25,6 +26,7 @@
               "zone.js"
             ],
             "tsConfig": "tsconfig.app.json",
+            "externalDependencies": ["canvg", "dompurify", "html2canvas"],
             "inlineStyleLanguage": "scss",
             "assets": [
               {

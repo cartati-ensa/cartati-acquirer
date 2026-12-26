@@ -35,6 +35,17 @@ avec les mêmes statuts et codes de refus que les contrats (CFL-23). Cartes de t
 
 Réponse : `transactionId`, `status`, `refusalCode`, `otpRequired`, `authorizationCode`, `maskedPan`, `amountCents`. 404 `TRANSACTION_NOT_FOUND`, 409 `INVALID_STATE` (OTP non attendu).
 
+## Relevé journalier en PDF (CFL-59)
+Espace commerçant, onglet « Relevé » : « Télécharger en PDF » crée une page A4 aux couleurs de la boutique
+(`src/app/core/statement-pdf.ts`). Les montants sont ceux envoyés par le serveur, rien n'est recalculé. En mode
+démo, le PDF porte la mention « Mode démo ».
+
+- **jsPDF** (licence MIT) n'est chargé qu'au clic. Ses modules HTML/SVG, inutilisés, sont exclus du build par
+  `externalDependencies` dans `angular.json` : ne pas retirer cette ligne.
+- **Polices** : `public/fonts/` contient celles du site en TTF, car jsPDF ne lit pas le WOFF2 (licence OFL, fournie
+  dans le même dossier).
+- **Couleurs** : recopiées de `src/styles.scss` ; si le thème change, mettre aussi à jour `statement-pdf.ts`.
+
 ## Sécurité
 L'image Nginx envoie une CSP stricte et les en-têtes de sécurité (`security-headers.conf`) ; le CSS critique
 n'est pas mis en ligne au build, car il ajouterait un `onload` interdit par la CSP.

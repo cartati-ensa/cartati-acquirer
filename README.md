@@ -60,6 +60,8 @@ cartes masquées.
 | `POST` | `/api/transactions/{id}/capture` (corps facultatif `{"amountCents": …}`) | JWT MERCHANT : capture d'une transaction de **son** commerçant (CFL-70) |
 | `POST` | `/api/transactions/{id}/cancel` (sans corps) | JWT MERCHANT : annulation d'une transaction de **son** commerçant, avant capture (CFL-58) |
 | `POST` | `/api/transactions/{id}/refunds` (corps `{"refundId": "<uuid>", "amountCents": …}`) | JWT MERCHANT : remboursement total ou partiel, après capture (CFL-58) |
+| `GET` | `/api/transactions/daily-statement?date=AAAA-MM-JJ` | JWT MERCHANT : relevé journalier, totaux par statut en centimes (CFL-59) |
+| `GET` | `/api/transactions/daily-statement.csv?date=AAAA-MM-JJ` | JWT MERCHANT : le même relevé en CSV (CFL-59) |
 | `POST` | `/api/transactions/terminal` | JWT MERCHANT : paiement au terminal, canal `POS`, sans CVV ni code (CFL-37) |
 | `PUT` | `/api/merchants/{merchantId}/users/{userId}` | JWT ADMIN : rattache un utilisateur MERCHANT à un commerçant |
 
@@ -91,6 +93,19 @@ remboursement après. Les deux passent par le switch (A → B → C).
 - **Switch sans réponse au paiement** : une tâche de fond relit l'état à partir de 8 s, puis demande l'annulation
   (`ACQUIRER_TIMEOUT`) à partir de 18 s si l'état est toujours inconnu. Un paiement qui attend l'OTP n'est pas
   concerné. Réglages : `unanswered-payments.enabled` et `unanswered-payments.interval-ms` (2000 par défaut).
+
+**Relevé journalier (CFL-59)** : onglet « Relevé » de l'espace commerçant, téléchargeable en PDF ou en CSV.
+- **Totaux** : nombre, montant et remboursé pour chacun des 6 statuts (à zéro si aucun paiement). Le montant est
+  celui capturé s'il existe, sinon celui demandé. Sommes faites par la base, puis calculs en `BigDecimal`.
+- **Encaissé** = CAPTUREE + REMBOURSEE ; **net** = encaissé − remboursé. Un paiement seulement autorisé n'est pas
+  encaissé.
+- **Jour** : date de **création** du paiement, en UTC, comme les filtres de la liste ; sans `date`, le jour
+  courant. Un paiement créé lundi et capturé mardi est donc sur le relevé de lundi, et un relevé passé peut
+  changer après une capture ou un remboursement tardif.
+- **CSV** : produit par merchant-service, au format attendu par Excel en français (`;`, virgule décimale).
+- **PDF** : mis en page dans le navigateur à partir des totaux du serveur
+  ([merchant-front/README.md](merchant-front/README.md)). Les deux exports contiennent les totaux, pas la liste
+  des paiements.
 
 L'identité vient des en-têtes `X-User-Id` / `X-User-Role` injectés par la Gateway à partir du JWT vérifié
 (jamais du client). Au démarrage, user-service aligne la contrainte `users_role_check` de PostgreSQL sur

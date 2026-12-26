@@ -1,0 +1,46 @@
+<form class="day" (submit)="$event.preventDefault(); load()" novalidate>
+  <label class="field">
+    <span>Jour (UTC)</span>
+    <input type="date" [formControl]="date" data-testid="s-date" />
+  </label>
+  <button type="submit" class="btn btn-small" [disabled]="loading() || date.invalid" data-testid="s-show">Afficher</button>
+</form>
+
+@if (error()) {
+  <p class="notice notice-error" role="alert" data-testid="s-error">{{ error() }}</p>
+}
+
+@if (statement(); as s) {
+  <dl class="summary">
+    <div><dt>Encaissé</dt><dd data-testid="s-captured">{{ formatMad(s.capturedCents) }}</dd></div>
+    <div><dt>Remboursé</dt><dd data-testid="s-refunded">{{ formatMad(s.refundedCents) }}</dd></div>
+    <div><dt>Net</dt><dd data-testid="s-net">{{ formatMad(s.netCents) }}</dd></div>
+  </dl>
+
+  <div class="scroll">
+    <table data-testid="s-table">
+      <thead>
+        <tr><th scope="col">Statut</th><th scope="col">Nombre</th><th scope="col">Montant</th><th scope="col">Remboursé</th></tr>
+      </thead>
+      <tbody>
+        @for (t of s.totals; track t.status) {
+          <tr>
+            <th scope="row">{{ labels[t.status] }}</th>
+            <td>{{ t.count }}</td>
+            <td>{{ formatMad(t.amountCents) }}</td>
+            <td>{{ formatMad(t.refundedCents) }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">Paiements créés ce jour-là. Un paiement accepté compte comme encaissé après sa capture.</p>
+  <div class="exports">
+    <button type="button" class="btn btn-small" [disabled]="loading()" (click)="downloadPdf(s)" data-testid="s-pdf">
+      Télécharger en PDF
+    </button>
+    <button type="button" class="btn btn-small btn-secondary" [disabled]="loading()" (click)="downloadCsv(s.date)" data-testid="s-csv">
+      Télécharger en CSV
+    </button>
+  </div>
+}

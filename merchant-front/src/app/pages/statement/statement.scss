@@ -1,0 +1,13 @@
+.day { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 22px; }
+
+.summary { display: flex; flex-wrap: wrap; gap: 12px 40px; margin: 0 0 22px; }
+.summary dt { color: var(--muted); font-size: 0.9rem; }
+.summary dd { margin: 0; font-size: 1.4rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); }
+th, td { padding: 12px 14px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+th:first-child { text-align: left; }
+thead th { font-size: 0.85rem; color: var(--ink-soft); background: var(--paper); }
+.muted { margin: 12px 0; }
+.exports { display: flex; flex-wrap: wrap; gap: 8px; }

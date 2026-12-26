@@ -302,6 +302,49 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 ---
 
+### Entrée 8 — Relevé journalier du commerçant (CFL-59)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Tifawt Ziam | 2026-12-26 | CFL-59 | Claude Code (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> Donner le code d'un relevé des encaissements du jour pour le commerçant : totaux par statut en `BigDecimal` et export simple. Ensuite, ajouter un bouton de téléchargement en PDF, avec une mise en page cohérente avec le thème du projet, et documenter cette partie.
+
+**Proposition de l'IA**
+
+> - Backend : routes `daily-statement` et `daily-statement.csv`, totaux calculés par une seule requête groupée par statut.
+> - Front : onglet « Relevé » avec le choix du jour, les totaux et l'export CSV.
+> - Dans un second temps : export PDF mis en page dans le navigateur avec jsPDF.
+> - Tests : totaux, bornes du jour en UTC, contenu du CSV, droits d'accès, génération et téléchargement du PDF.
+
+**Éléments conservés**
+
+> La structure proposée et les deux formats d'export, CSV et PDF.
+>
+> À compléter par Tifawt : ce qui a été vérifié ou modifié pendant la relecture.
+
+**Éléments corrigés ou rejetés**
+
+> - Export CSV seul, proposé au départ : jugé insuffisant, le PDF a été demandé en plus.
+> - `merchantId` absent de la réponse du relevé : ajouté, pour que le PDF affiche le commerçant connecté et non une valeur fixe.
+> - Modules de jsPDF inutiles au relevé (`canvg`, `dompurify`, `html2canvas`) : exclus du build.
+
+**Pourquoi ?**
+
+> Le CSV sert à reprendre les chiffres dans un tableur, le PDF à les lire, les imprimer ou les transmettre. Les totaux viennent toujours du serveur : l'écran, le CSV et le PDF affichent donc les mêmes montants.
+>
+> Le relevé suit la date de création du paiement, comme les filtres de la liste. Suivre la date de capture demanderait une nouvelle colonne en base : ce choix reste à confirmer avec l'équipe.
+
+**Résultat final**
+
+> Tests réussis en local : 132 backend et 79 front. Les téléchargements PDF et CSV ont été essayés dans Chrome en mode démo. L'essai avec le vrai backend sur la VM reste à faire après le déploiement.
+>
+> À compléter par Tifawt : numéros du commit et de la PR.
+
+---
+
 ## Équipe Switch
 
 > Aucune utilisation documentée pour l'instant. Ajouter les entrées ici en suivant le modèle ci-dessus.

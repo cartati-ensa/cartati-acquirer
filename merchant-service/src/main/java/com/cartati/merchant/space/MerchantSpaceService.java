@@ -68,6 +68,16 @@ public class MerchantSpaceService {
         return TransactionPage.from(transactions.findAll(spec, request).map(TransactionResponse::from));
     }
 
+    /** CFL-59 : relevé du jour demandé (aujourd'hui par défaut), même découpage en jours UTC que la liste. */
+    @Transactional(readOnly = true)
+    public DailyStatement dailyStatement(UUID userId, String role, LocalDate date) {
+        String merchantId = merchantOf(userId, role);
+        LocalDate day = date == null ? LocalDate.now(ZoneOffset.UTC) : date;
+        return DailyStatement.of(merchantId, day, transactions.totalsByStatus(merchantId,
+                day.atStartOfDay().toInstant(ZoneOffset.UTC),
+                day.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC)));
+    }
+
     /**
      * CFL-70 : capture d'une transaction du commerçant de l'appelant. Une transaction d'un autre
      * commerçant est traitée comme inexistante (404), pour ne rien révéler. Pas de transaction Spring

@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testin
 import { Observable, of, throwError } from 'rxjs';
 import { MerchantApi } from '../../core/merchant-api';
 import { PaymentApi } from '../../core/payment-api';
-import { LoginResult, MerchantApiError, MerchantTransaction, TransactionFilters, TransactionPage } from '../../core/merchant-space.models';
+import { DailyStatement, LoginResult, MerchantApiError, MerchantTransaction, TransactionFilters, TransactionPage } from '../../core/merchant-space.models';
 import { MerchantSpace } from './merchant';
 
 class FakeMerchantApi extends MerchantApi {
@@ -48,6 +48,13 @@ class FakeMerchantApi extends MerchantApi {
     if (this.refundError) return throwError(() => this.refundError);
     const t = this.pageResult.content.find((x) => x.transactionId === transactionId)!;
     return of({ ...t, refundedAmountCents: amountCents });
+  }
+
+  dailyStatement(_token: string, date: string): Observable<DailyStatement> {
+    return of({ merchantId: 'M-0001', date, currency: 'MAD', totals: [], capturedCents: 0, refundedCents: 0, netCents: 0 });
+  }
+  dailyStatementCsv(): Observable<never> {
+    throw new Error('non utilisé ici');
   }
 
   payAtTerminal(): Observable<never> {
@@ -118,6 +125,15 @@ describe('Espace commerçant (CFL-57)', () => {
     el = fixture.nativeElement;
     fixture.detectChanges();
   };
+
+  it('l’onglet Relevé s’ouvre et reste ouvert au rechargement (CFL-59)', fakeAsync(() => {
+    login();
+    el.querySelector<HTMLButtonElement>('[data-testid="m-statement"]')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="s-net"]')).not.toBeNull();
+    reload();
+    expect(el.querySelector('[data-testid="s-net"]')).not.toBeNull();
+  }));
 
   it('recharger la page garde la session et l’onglet ouvert ; se déconnecter l’efface', fakeAsync(() => {
     login();

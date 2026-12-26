@@ -44,12 +44,16 @@
       <button type="button" [attr.aria-current]="view() === 'list' ? 'page' : null" (click)="show('list')">Transactions</button>
       <button type="button" [attr.aria-current]="view() === 'terminal' ? 'page' : null" (click)="show('terminal')"
               data-testid="m-terminal">Terminal</button>
+      <button type="button" [attr.aria-current]="view() === 'statement' ? 'page' : null" (click)="show('statement')"
+              data-testid="m-statement">Relevé</button>
     </nav>
     <button type="button" class="link-button" (click)="logout()" data-testid="m-logout">Se déconnecter</button>
   </div>
 
   @if (view() === 'terminal') {
     <app-terminal [token]="token()!" (expired)="logout('Session expirée, reconnectez-vous.')" />
+  } @else if (view() === 'statement') {
+    <app-statement [token]="token()!" (expired)="logout('Session expirée, reconnectez-vous.')" />
   } @else {
   <div class="toolbar">
     <form [formGroup]="filterForm" (ngSubmit)="applyFilters()" class="filters" novalidate>
