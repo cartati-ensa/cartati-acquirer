@@ -42,6 +42,17 @@ export interface TransactionPage {
   totalPages: number;
 }
 
+/** CFL-59 : relevé d'un jour (UTC), montants en centimes. Encaissé = capturé ; net = encaissé - remboursé. */
+export interface DailyStatement {
+  merchantId: string;
+  date: string; // AAAA-MM-JJ
+  currency: string;
+  totals: { status: TransactionStatus; count: number; amountCents: number; refundedCents: number }[];
+  capturedCents: number;
+  refundedCents: number;
+  netCents: number;
+}
+
 export interface TransactionFilters {
   status: TransactionStatus | null;
   from: string | null; // AAAA-MM-JJ (UTC, inclus)

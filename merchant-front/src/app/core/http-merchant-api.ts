@@ -5,7 +5,7 @@ import { environment } from '../../environments/environment';
 import { TransactionResponseDto, toResult } from './http-payment-api';
 import { MerchantApi } from './merchant-api';
 import {
-  LoginResult, MerchantApiError, MerchantTransaction, PhonePayment, TerminalPayment, TransactionFilters, TransactionPage,
+  DailyStatement, LoginResult, MerchantApiError, MerchantTransaction, PhonePayment, TerminalPayment, TransactionFilters, TransactionPage,
 } from './merchant-space.models';
 import { PaymentResult } from './payment.models';
 
@@ -69,6 +69,25 @@ export class HttpMerchantApi extends MerchantApi {
         { refundId, amountCents },
         { headers: new HttpHeaders({ Authorization: `Bearer ${token}` }) },
       )
+      .pipe(timeout(environment.httpTimeoutMs), catchError((e) => throwError(() => toError(e, false))));
+  }
+
+  dailyStatement(token: string, date: string): Observable<DailyStatement> {
+    return this.http
+      .get<DailyStatement>(`${environment.apiBaseUrl}/transactions/daily-statement`, {
+        params: { date },
+        headers: new HttpHeaders({ Authorization: `Bearer ${token}` }),
+      })
+      .pipe(timeout(environment.httpTimeoutMs), catchError((e) => throwError(() => toError(e, false))));
+  }
+
+  dailyStatementCsv(token: string, date: string): Observable<Blob> {
+    return this.http
+      .get(`${environment.apiBaseUrl}/transactions/daily-statement.csv`, {
+        params: { date },
+        headers: new HttpHeaders({ Authorization: `Bearer ${token}` }),
+        responseType: 'blob',
+      })
       .pipe(timeout(environment.httpTimeoutMs), catchError((e) => throwError(() => toError(e, false))));
   }
 

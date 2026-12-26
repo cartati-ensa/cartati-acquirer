@@ -1,6 +1,6 @@
 import { readJson, session, writeJson } from './storage';
 
-export type MerchantView = 'terminal' | 'list';
+export type MerchantView = 'terminal' | 'list' | 'statement';
 
 /** Session du commerçant dans cet onglet : elle survit à un rechargement, pas à la fermeture de l'onglet. */
 export interface MerchantSession {
@@ -15,7 +15,7 @@ export function loadSession(now = Date.now()): MerchantSession | null {
   if (typeof saved?.token !== 'string' || isExpired(saved.token, now)) {
     return null;
   }
-  return { token: saved.token, view: saved.view === 'terminal' ? 'terminal' : 'list' };
+  return { token: saved.token, view: saved.view === 'terminal' || saved.view === 'statement' ? saved.view : 'list' };
 }
 
 export function saveSession(value: MerchantSession | null): void {
