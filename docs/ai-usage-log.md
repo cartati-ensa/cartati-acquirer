@@ -414,6 +414,38 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 ---
 
+### Entrée 2 — Anti-fraude avancé : score de risque (CFL-75)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Bahae Eddine Mekrane | 2026-12-27 | CFL-75 | Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> Ajouter l'anti-fraude avancé, fortement recommandé par le cahier des charges.
+
+**Proposition de l'IA**
+
+> Un score qui additionne six indices tirés du journal du switch (refus répétés, montant inhabituel, petit paiement puis gros montant, commerçants multiples, cartes en série, nuit). Refus à partir de 100 points.
+
+**Éléments conservés**
+
+> Le score, en plus des trois règles simples de CFL-44, avec des seuils modifiables dans `application.yml`.
+
+**Éléments corrigés ou rejetés**
+
+> - Compter tous les refus : rejeté. Les pannes simulées auraient accusé le client, et nos propres refus auraient bloqué la carte sans fin.
+
+**Pourquoi ?**
+
+> Chaque refus doit pouvoir s'expliquer : le score et ses indices sont gardés dans le journal, et ne sont pas envoyés au commerçant.
+
+**Résultat final**
+
+> 10 tests du calcul réussis. À compléter par Bahae : résultat de Jenkins et essai sur la VM.
+
+---
+
 ## Équipe Issuer
 
 ### Entrée 1 — Espace Agence de la banque (CFL-72)
