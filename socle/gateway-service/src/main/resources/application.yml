@@ -32,6 +32,12 @@ spring:
           predicates:
             - Path=/api/issuer/cards
             - Method=POST
+        # CFL-73 : porteur d'une carte prépayée identifié au guichet. L'émetteur exige ADMIN ou AGENT.
+        - id: issuer-service-prepaid-verification
+          uri: lb://issuer-service
+          predicates:
+            - Path=/api/issuer/cards/*/verify
+            - Method=PUT
         # CFL-43 : mode panne de l'encadrant. JWT requis, le switch exige le rôle ADMIN (X-User-Role).
         # Ce chemin SEULEMENT : /api/v1/admin/settlements (CFL-61) ne vérifie pas le rôle et reste interne.
         - id: switch-service-failure-mode
