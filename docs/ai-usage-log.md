@@ -345,12 +345,170 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 ---
 
+### Entrée 9 — Paiement par QR code au terminal et relecture des montants (CFL-37)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Bahae Eddine Mekrane | 2026-12-25 | CFL-37 | Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> Développer la lecture du QR code du portefeuille au terminal, et ajouter une confirmation avant les actions sensibles : on peut taper 160 au lieu de 150 sans dépasser le maximum autorisé.
+
+**Proposition de l'IA**
+
+> - Lecture par la caméra dans le navigateur, format `CARTATI1:<token>:<cryptogram>`, route `POST /api/transactions/terminal/qr`.
+> - Remboursement et annulation relus dans une fenêtre qui écrit le montant en chiffres et en lettres.
+
+**Éléments conservés**
+
+> Le format du QR (ni numéro de carte ni montant) et la fenêtre de relecture.
+
+**Éléments corrigés ou rejetés**
+
+> La confirmation du montant ne figurait pas dans le ticket : elle a été demandée après avoir utilisé l'écran.
+
+**Pourquoi ?**
+
+> Aucune règle du serveur ne peut détecter un montant faux mais possible : seule la personne le peut, si on le lui montre.
+
+**Résultat final**
+
+> Trois essais réels sur la VM : paiement accepté, même QR refusé la deuxième fois, nouveau QR accepté.
+
+---
+
 ## Équipe Switch
 
-> Aucune utilisation documentée pour l'instant. Ajouter les entrées ici en suivant le modèle ci-dessus.
+### Entrée 1 — Annulations relancées, délais et montants décimaux (CFL-74)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Bahae Eddine Mekrane | 2026-12-27 | CFL-74 | Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> Relire le cahier des charges, le comparer au code des trois dépôts et corriger ce qui manque.
+
+**Proposition de l'IA**
+
+> - Trois essais rapprochés de l'annulation (Resilience4j Retry), puis une tâche chaque minute (`PendingReversalJob`).
+> - Délai de 6 s sur les appels à la banque, montants décimaux refusés avec une erreur 400.
+
+**Éléments conservés**
+
+> L'ensemble, à relire par l'équipe Switch.
+
+**Éléments corrigés ou rejetés**
+
+> - Défaut trouvé dans le code existant : si l'annulation échouait, le journal indiquait `ANNULEE` et plus personne ne la renvoyait. L'argent du client restait réservé.
+> - Un délai de 5 s partout, d'abord envisagé, a été rejeté : il aurait pu couper une autorisation avant le TimeLimiter, donc sans envoyer d'annulation.
+
+**Pourquoi ?**
+
+> Règle 6 du cahier (un timeout déclenche une annulation) et piège « montant décimal » de la soutenance.
+
+**Résultat final**
+
+> Tests ajoutés pour chaque cas. À compléter par Bahae : résultat de Jenkins et essai sur la VM.
+
+---
+
+### Entrée 2 — Anti-fraude avancé : score de risque (CFL-75)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Bahae Eddine Mekrane | 2026-12-27 | CFL-75 | Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> Ajouter l'anti-fraude avancé, fortement recommandé par le cahier des charges.
+
+**Proposition de l'IA**
+
+> Un score qui additionne six indices tirés du journal du switch (refus répétés, montant inhabituel, petit paiement puis gros montant, commerçants multiples, cartes en série, nuit). Refus à partir de 100 points.
+
+**Éléments conservés**
+
+> Le score, en plus des trois règles simples de CFL-44, avec des seuils modifiables dans `application.yml`.
+
+**Éléments corrigés ou rejetés**
+
+> - Compter tous les refus : rejeté. Les pannes simulées auraient accusé le client, et nos propres refus auraient bloqué la carte sans fin.
+
+**Pourquoi ?**
+
+> Chaque refus doit pouvoir s'expliquer : le score et ses indices sont gardés dans le journal, et ne sont pas envoyés au commerçant.
+
+**Résultat final**
+
+> 10 tests du calcul réussis. À compléter par Bahae : résultat de Jenkins et essai sur la VM.
 
 ---
 
 ## Équipe Issuer
 
-> Aucune utilisation documentée pour l'instant. Ajouter les entrées ici en suivant le modèle ci-dessus.
+### Entrée 1 — Espace Agence de la banque (CFL-72)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Bahae Eddine Mekrane | 2026-12-22 | CFL-72 | Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> Créer les écrans des agents et de l'administrateur, au même niveau de design que la boutique et l'application du porteur.
+
+**Proposition de l'IA**
+
+> Recherche d'un client, ouverture de compte, émission de carte, blocage, accès, mode panne.
+
+**Éléments conservés**
+
+> L'organisation par onglets et le numéro de carte affiché une seule fois.
+
+**Éléments corrigés ou rejetés**
+
+> - Un premier design jugé trop simple a été refait dans l'esprit de l'application (paysages, zellige).
+> - La session se perdait au rechargement de la page : corrigé après l'avoir constaté en ligne.
+
+**Pourquoi ?**
+
+> Les tests automatiques ne disent rien du design, et le défaut de session ne se voyait qu'en utilisant l'application.
+
+**Résultat final**
+
+> En service sur la VM.
+
+---
+
+### Entrée 2 — Écrans de la carte prépayée et règles de remboursement (CFL-73, CFL-74)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Bahae Eddine Mekrane | 2026-12-27 | CFL-73, CFL-74 | Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> Relire CFL-52, construire les écrans manquants, puis chercher dans le cahier des charges où va un remboursement reçu après la clôture.
+
+**Proposition de l'IA**
+
+> - Solde dessiné comme un lac, recharge relue avant l'envoi, clôture, vérification d'identité à l'agence.
+> - Remboursement accepté au-delà du plafond, et versé sur le compte lié si la carte est clôturée.
+
+**Éléments conservés**
+
+> Les écrans et les deux règles.
+
+**Éléments corrigés ou rejetés**
+
+> - La première version refusait un remboursement après la clôture et l'annonçait au client : remplacée par un versement sur le compte.
+> - Le test qui attendait un refus au-delà du plafond a été modifié : à confirmer par Aya.
+
+**Pourquoi ?**
+
+> Un commerçant doit toujours pouvoir rembourser, et l'argent ne doit pas se perdre. C'est la règle déjà choisie pour une carte virtuelle expirée (CFL-53).
+
+**Résultat final**
+
+> 53 tests front réussis. À compléter par Bahae : résultat de Jenkins et essai sur la VM.
