@@ -1,12 +1,16 @@
 package com.cartati.consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import com.cartati.merchant.client.CancelReason;
 import com.cartati.merchant.client.SwitchClient;
 import com.cartati.merchant.client.dto.SwitchRefundResponse;
 import com.cartati.merchant.client.dto.SwitchRequest;
 import com.cartati.merchant.client.dto.SwitchResponse;
+import com.cartati.merchant.metrics.PaymentMetrics;
+import com.cartati.merchant.transaction.TransactionRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -107,7 +111,10 @@ class SwitchClientConsumerContractTest {
         // On clone le builder fourni avant de le passer au constructeur de production : SwitchClient
         // mute le builder (requestFactory + baseUrl), on evite ainsi de polluer le bean partage tout
         // en conservant la configuration Boot/Jackson (serialisation ISO des Instant).
-        switchClient = new SwitchClient(restClientBuilder.clone(), switchUrl, 5000);
+        PaymentMetrics paymentMetrics = new PaymentMetrics(
+                new SimpleMeterRegistry(),
+                mock(TransactionRepository.class));
+        switchClient = new SwitchClient(restClientBuilder.clone(), switchUrl, 5000, paymentMetrics);
     }
 
     private static SwitchRequest requestFor(String transactionId) {

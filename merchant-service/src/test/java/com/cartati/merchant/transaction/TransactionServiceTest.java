@@ -1,5 +1,6 @@
 package com.cartati.merchant.transaction;
 
+import com.cartati.merchant.metrics.PaymentMetrics;
 import com.cartati.merchant.client.SwitchClient;
 import com.cartati.merchant.client.dto.SwitchResponse;
 import com.cartati.merchant.transaction.dto.CreateTransactionRequest;
@@ -31,6 +32,7 @@ class TransactionServiceTest {
 
     @Mock TransactionRepository repository;
     @Mock SwitchClient switchClient;
+    @Mock PaymentMetrics metrics;
     @InjectMocks TransactionService service;
 
     /**
@@ -83,6 +85,8 @@ class TransactionServiceTest {
         assertThat(response.maskedPan()).doesNotContain("4111111111111111");
         // CFL-48 : insertion initiale puis application de la décision (relecture) => 2 persistances
         verify(repository, times(2)).saveAndFlush(any(Transaction.class));
+        verify(metrics).recordPaymentCreated();
+        verify(metrics).recordStatusTransition(TransactionStatus.EN_ATTENTE, TransactionStatus.AUTORISEE);
     }
 
     @Test
@@ -95,6 +99,7 @@ class TransactionServiceTest {
 
         assertThat(response.transactionId()).isEqualTo(existante.getTransactionId());
         verify(repository, never()).saveAndFlush(any());
+        verify(metrics, never()).recordPaymentCreated();
     }
 
     @Test
@@ -130,6 +135,7 @@ class TransactionServiceTest {
         TransactionResponse response = service.create(request());
 
         assertThat(response.transactionId()).isEqualTo(gagnante.getTransactionId());
+        verify(metrics, never()).recordPaymentCreated();
     }
 
     @Test

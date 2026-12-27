@@ -2,13 +2,17 @@ package com.cartati.merchant.client;
 
 import com.cartati.merchant.client.dto.SwitchRequest;
 import com.cartati.merchant.client.dto.SwitchResponse;
+import com.cartati.merchant.metrics.PaymentMetrics;
+import com.cartati.merchant.transaction.TransactionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import java.io.IOException;
+import java.net.SocketTimeoutException;
 import java.time.Instant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -19,15 +23,19 @@ class SwitchClientTest {
 
     private MockRestServiceServer server;
     private SwitchClient switchClient;
+    private SimpleMeterRegistry registry;
+    private PaymentMetrics metrics;
 
     @BeforeEach
     void setUp() {
+        registry = new SimpleMeterRegistry();
+        metrics = new PaymentMetrics(registry, org.mockito.Mockito.mock(TransactionRepository.class));
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         // Construit directement le RestClient sans passer par SwitchClient
         // pour éviter que SimpleClientHttpRequestFactory écrase l'intercepteur du mock.
         RestClient restClient = builder.baseUrl("http://localhost:8083").build();
-        switchClient = new SwitchClient(restClient);
+        switchClient = new SwitchClient(restClient, metrics);
     }
 
     private SwitchRequest buildRequest(String txId) {
@@ -67,6 +75,22 @@ class SwitchClientTest {
 
         assertThatThrownBy(() -> switchClient.authorize(buildRequest("uuid-002")))
             .isInstanceOf(Exception.class);
+        assertThat(registry.get("cartati.upstream.timeouts")
+                .tag("upstream", "switch").tag("operation", "authorize").counter().count()).isZero();
+    }
+
+    @Test
+    void authorize_compte_un_timeout_socket_reel() {
+        server.expect(requestTo("http://localhost:8083/api/v1/authorizations"))
+                .andRespond(withException(new SocketTimeoutException("read timed out")));
+
+        assertThatThrownBy(() -> switchClient.authorize(buildRequest("uuid-timeout")))
+                .isInstanceOf(Exception.class);
+
+        assertThat(registry.get("cartati.upstream.timeouts")
+                .tag("upstream", "switch").tag("operation", "authorize").counter().count()).isEqualTo(1);
+        assertThat(registry.get("cartati.payment.operation.duration")
+                .tag("operation", "authorize").timer().count()).isEqualTo(1);
     }
 
     @Test
@@ -139,7 +163,7 @@ class SwitchClientTest {
     void correlationId_transmis_au_switch_quand_il_est_connu() {
         RestClient.Builder builder = RestClient.builder().requestInterceptor(SwitchClient::forwardCorrelationId);
         MockRestServiceServer mock = MockRestServiceServer.bindTo(builder).build();
-        SwitchClient client = new SwitchClient(builder.baseUrl("http://localhost:8083").build());
+        SwitchClient client = new SwitchClient(builder.baseUrl("http://localhost:8083").build(), metrics);
         mock.expect(requestTo("http://localhost:8083/api/v1/authorizations/uuid-9"))
             .andExpect(header("X-Correlation-Id", "corr-42"))
             .andRespond(withSuccess("{\"transactionId\":\"uuid-9\",\"status\":\"EN_ATTENTE\"}",
