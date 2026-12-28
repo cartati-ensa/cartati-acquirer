@@ -183,6 +183,22 @@ Les mesures suivantes sont appliquées :
   Nécessaire à Testcontainers dans Jenkins (tests PostgreSQL de l'émetteur, CFL-25). Elle n'autorise que
   le trafic des conteneurs du pont Docker par défaut vers l'hôte ; rien n'est exposé sur Internet.
 
+### Supervision : Prometheus et Grafana (CFL-64)
+
+Prometheus lit `/actuator/prometheus` de `merchant-service`, `switch-service` et `issuer-service` toutes les 15 s et
+garde 15 jours de mesures. Le tableau de bord Grafana « CARTATI - Payment Monitoring » montre les paiements par
+statut, la latence, les timeouts et l'état du circuit breaker.
+
+Les fichiers de `deploy/monitoring/` sont ceux de `/opt/cartati/monitoring/` sur la VM. Rien ne les copie
+automatiquement : une modification se fait ici d'abord, puis sur la VM. Un tableau de bord modifié dans Grafana doit
+être exporté en JSON et ajouté ici.
+
+- **Accès :** les ports ne sont pas ouverts sur Internet. Passer par un tunnel SSH, puis ouvrir http://localhost:3000 :
+  `ssh -i <clé> -L 3000:127.0.0.1:3000 <utilisateur>@cartati-ensa.duckdns.org`
+- **Mot de passe Grafana :** dans `/opt/cartati/.env`, jamais dans le dépôt.
+- **Réinstallation :** copier `prometheus/` et `grafana/` dans `/opt/cartati/monitoring/`, reprendre
+  `docker-compose.monitoring.yml` dans le `docker-compose.yml` commun, puis démarrer `prometheus` et `grafana`.
+
 ## 9. Vérification du déploiement
 
 Après un déploiement, les commandes suivantes permettent de vérifier l'état de l'infrastructure.
