@@ -545,3 +545,38 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 **Résultat final**
 
 > 53 tests front réussis. À compléter par Bahae : résultat de Jenkins et essai sur la VM.
+
+---
+
+### Entrée 3 — Remboursements, réconciliation et banque indisponible (CFL-71)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Safia Derraoui | 2026-12-28 | CFL-71 | Claude Code et Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> Rendre exécutables les quatre derniers scénarios d'intégration du cahier des charges (§5), avec un plan relu avant de coder.
+
+**Proposition de l'IA**
+
+> Remboursement total et partiel rejoués avec le même refundId, fichier de réconciliation contenant une transaction inconnue de la banque, panne « banque indisponible » jusqu'au refus.
+
+**Éléments conservés**
+
+> Les quatre parcours, avec contrôle du solde et de la réservation après chaque opération.
+
+**Éléments corrigés ou rejetés**
+
+> - Le premier plan bloquait toujours la réconciliation et réutilisait le numéro de fichier 001, refusé à la deuxième exécution.
+> - Le test du double remboursement comparait seulement les réponses : il vérifie maintenant le solde.
+> - L'IA avait d'abord conclu que « banque indisponible » ne respectait pas le cahier : le refus arrive en fait à l'ouverture du circuit breaker.
+> - Le code avait été commencé sur une ancienne branche, et une explication inventée sur les horaires de nuit a été retirée de la documentation.
+
+**Pourquoi ?**
+
+> Une réponse correcte ne prouve pas que l'argent est juste, et le comportement réel se vérifie dans le code et les tests des autres équipes.
+
+**Résultat final**
+
+> 13 scénarios préparés, 40 tests hors ligne réussis. Exécution sur la VM à faire.
