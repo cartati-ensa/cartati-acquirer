@@ -98,7 +98,7 @@ Re-vérification du **23 décembre 2026** : le cas **timeout/annulation automati
 
 Mise à jour du **25 décembre 2026** : l'entrée commerçant des remboursements est écrite côté acquéreur A (CFL-58, `POST /api/transactions/{id}/refunds`), mais ni fusionnée ni déployée à cette date. Les cas `full_refund` et `partial_refund` restent à ajouter au runner. Détail dans la [matrice](cfl71-scenarios.md#mise-à-jour-cfl-58--25-décembre-2026).
 
-Re-vérification du **28 décembre 2026** : CFL-58 (acquéreur A) et CFL-62 (émetteur C) fusionnés sur `main`. **`full_refund`, `partial_refund`, `missing_reconciliation` et `bank_unavailable` désormais exécutables.** Les treize cas sont préparés sous réserve des fixtures et des créneaux coordonnés. Voir [matrice](cfl71-scenarios.md#re-vérification--28-décembre-2026). **Aucun scénario n'a encore été exécuté sur la VM.** **Risque CFL-75 (anti-fraude)** : 20 points par refus récent par carte, refus automatique à 100 points — prévoir des cartes dédiées aux remboursements et espacer les relances.
+Re-vérification du **28 décembre 2026** : CFL-58 (acquéreur A) et CFL-62 (émetteur C) fusionnés sur `main`. **`full_refund`, `partial_refund`, `missing_reconciliation` et `bank_unavailable` désormais exécutables.** Les treize cas sont préparés sous réserve des fixtures et des créneaux coordonnés. Voir [matrice](cfl71-scenarios.md#re-vérification--28-décembre-2026). **Dix scénarios réussis sur la VM le 28/12 : voir « Résultats ».** **Risque CFL-75 (anti-fraude)** : 20 points par refus récent par carte, refus automatique à 100 points — prévoir des cartes dédiées aux remboursements et espacer les relances.
 
 Le runner `deploy/cfl71.py` utilise Python 3 standard et les outils curl/Docker déjà employés par les scripts de démonstration. Par défaut et en `--check-config`, il ne déclenche aucune panne, ne change aucune configuration et ne provisionne pas de données. Le mode explicite `--execute` crée/capture des paiements de test. **Deux cas activent une panne globale sur le switch** (`timeout_reversal` et `bank_unavailable`), uniquement si `faultModeSlotConfirmed: true` et une identité `staff` **ADMIN** sont fournies. `timeout_reversal` active `BANQUE_LENTE` le temps d'un seul paiement. `bank_unavailable` active `BANQUE_INDISPONIBLE` et enchaîne jusqu'à 6 paiements jusqu'au premier refus ; le circuit disjoncteur reste ouvert environ 15 s après la désactivation, ce cas est donc exécuté en dernier. Dans les deux cas, le runner désactive la panne **au mieux** et confirme le retour à `mode=null` (toute désactivation non confirmée est signalée, jamais présentée comme garantie). Leur exécution sur l'environnement commun exige un créneau coordonné et des fixtures réservées.
 
@@ -164,6 +164,29 @@ Les cas `timeout_reversal` (cas 9) et `bank_unavailable` (cas 8) activent une **
 
 ### Résultats et dépendances restantes
 
-À ce jalon, **aucun résultat VM n'est renseigné**. État au 28/12 : **les treize parcours sont préparés** sous réserve des fixtures et des créneaux coordonnés (les neuf cas précédents, plus `full_refund`, `partial_refund`, `missing_reconciliation` et `bank_unavailable` désormais réalisables). **Aucun cas bloqué.** Le runner ne simule pas de réussite et n'appelle pas directement B ou C pour masquer une route manquante.
+**Exécution du 28 décembre 2026 à 19 h 54 UTC, sur la VM commune : 10 réussis, 3 à faire, aucun échec** (exécution `ad6703456b34`).
+
+| Scénario | Obtenu sur la VM |
+|---|---|
+| Paiement accepté | REUSSI |
+| Solde insuffisant | REUSSI |
+| Carte bloquée | REUSSI |
+| Carte expirée | À faire : la carte virtuelle de test n'avait pas encore expiré (2 h) |
+| Plafond dépassé | REUSSI |
+| OTP invalide | REUSSI |
+| Suspicion de fraude | REUSSI |
+| Banque indisponible | À faire : panne globale, créneau à convenir |
+| Timeout puis annulation automatique | À faire : panne globale, créneau à convenir |
+| Même demande envoyée deux fois | REUSSI |
+| Remboursement total | REUSSI |
+| Remboursement partiel | REUSSI |
+| Transaction manquante en réconciliation | REUSSI |
+
+- **Versions :** `main` de l'acquéreur `7c91f15`, du switch `489846d` et de l'émetteur `b8f5892`.
+- **Données :** comptes, cartes et commerçant réservés à CFL-71 ; aucune donnée de démonstration modifiée.
+- **Anomalie trouvée à la première exécution :** `GET /api/v1/reconciliation/files` répond HTTP 500 quand `settlementDate` est fourni (CFL-62). Le runner n'utilise plus ce filtre ; la correction côté émetteur reste à faire.
+- **Reste à faire :** les trois scénarios ci-dessus, pendant la vérification finale. CFL-71 n'est pas validé avant.
+
+Le runner ne simule pas de réussite et n'appelle pas directement B ou C pour masquer une route manquante.
 
 Après une vraie exécution, reporter ici: date UTC, versions/images déployées vérifiées, références des résultats relus, résultats des treize cas, anomalies et actions correctives, puis contrôle des soldes/réservations résiduels. Ne déclarer CFL-71 validé qu'après la couverture complète et la revue requise.
