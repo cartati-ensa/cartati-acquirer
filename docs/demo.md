@@ -122,6 +122,17 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy -p test_cfl71.p
 - **Attendre au moins 10 minutes entre deux exécutions complètes.** Seuls les refus des 10 dernières minutes comptent dans le score ; attendre dissipe le cumul.
 - **Ne pas lancer entre 1 h et 5 h (heure du Maroc).** L'anti-fraude ajoute 20 points la nuit, ce qui rapproche du seuil de 100.
 
+### Préparation automatique sur la VM
+
+`deploy/cfl71_prepare.py` fait les étapes 2 à 4 ci-dessous : il crée deux comptes et une carte par scénario au nom du porteur de démonstration, puis écrit la configuration privée. Le porteur et le commerçant de démonstration doivent exister (`seed-test-cards.sh`, `seed-merchant.sh`).
+
+```bash
+sudo python3 cfl71_prepare.py /root/cfl71.json                      # téléphones et mots de passe demandés
+sudo python3 cfl71.py --config /root/cfl71.json --check-config
+```
+
+La carte virtuelle du cas « carte expirée » expire **2 h** après la préparation : lancer `--execute` ensuite. Les deux cas de panne restent bloqués tant que `faultModeSlotConfirmed` vaut `false`. Le fichier contient des mots de passe et des numéros de cartes : le supprimer après la démonstration.
+
 ### Préparer le créneau de démonstration
 
 1. Confirmer les versions réellement déployées de A, B et C, puis la santé des services, avec les responsables. Les SHA `preparedAgainst` et `reverifiedAgainst` du rapport décrivent le code lu pour préparer et re-vérifier le script; ils ne prouvent pas le déploiement.
