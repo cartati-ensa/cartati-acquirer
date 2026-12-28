@@ -57,7 +57,10 @@ class MemoryTransport:
         self.calls.append((service, method, path))
         if service == "issuer" and "/api/v1/reconciliation/files" in path:
             if method == "GET":
-                content = [{"sequenceNumber": f["sequenceNumber"]} for f in self.reconciliation_files]
+                if "settlementDate=" in path:
+                    return 500, {"status": 500}  # comportement réel de C sur PostgreSQL (vu sur la VM)
+                content = [{key: f[key] for key in ("sequenceNumber", "issuerId", "settlementDate")}
+                           for f in self.reconciliation_files]
                 return 200, {"content": content, "totalElements": len(content)}
             if method == "POST":
                 csv_content = body.get("csvContent", "") if isinstance(body, dict) else ""
@@ -71,7 +74,9 @@ class MemoryTransport:
                 filename = body.get("filename", "") if isinstance(body, dict) else ""
                 seq_str = filename.rsplit("_", 1)[-1].replace(".csv", "")
                 seq = int(seq_str) if seq_str.isdigit() else 1
-                self.reconciliation_files.append({"sequenceNumber": seq, "filename": filename,
+                issuer_id, day, _ = filename.removeprefix("CARTATI_SETTLEMENT_").rsplit("_", 2)
+                self.reconciliation_files.append({"sequenceNumber": seq, "filename": filename, "issuerId": issuer_id,
+                                                   "settlementDate": f"{day[:4]}-{day[4:6]}-{day[6:]}",
                                                    "fictionalTxId": invented_tx_id})
                 return 200, {
                     "validationStatus": "VALID",
@@ -616,6 +621,28 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(transport2.reconciliation_files[-1]["sequenceNumber"], 2)
         row2 = next(r for r in report2.data["cases"] if r["id"] == "missing_reconciliation")
         self.assertEqual(row2["result"], "REUSSI")
+
+    def reconciliation_with(self, files):
+        transport = MemoryTransport(self.conf)
+        transport.reconciliation_files = list(files)
+        report = cfl71.Report(Path(self.temp.name) / "liste", "test-liste", executing=True)
+        cfl71.Runner(self.conf, transport, report).execute()
+        return transport, next(r for r in report.data["cases"] if r["id"] == "missing_reconciliation")
+
+    def test_reconciliation_ignores_files_of_other_days_and_issuers(self):
+        item = self.conf["fixtures"]["missing_reconciliation"]
+        transport, row = self.reconciliation_with([
+            {"sequenceNumber": 7, "issuerId": item["issuerId"], "settlementDate": "2026-12-23"},
+            {"sequenceNumber": 9, "issuerId": "autre-banque", "settlementDate": item["fictionalDate"]}])
+        self.assertEqual("REUSSI", row["result"])
+        self.assertEqual(1, transport.reconciliation_files[-1]["sequenceNumber"])
+
+    def test_reconciliation_is_blocked_when_the_list_may_be_incomplete(self):
+        item = self.conf["fixtures"]["missing_reconciliation"]
+        transport, row = self.reconciliation_with(
+            [{"sequenceNumber": 1, "issuerId": item["issuerId"], "settlementDate": "2026-12-23"}] * 100)
+        self.assertEqual("BLOQUE", row["result"])
+        self.assertEqual(100, len(transport.reconciliation_files))
 
 
 if __name__ == "__main__":
