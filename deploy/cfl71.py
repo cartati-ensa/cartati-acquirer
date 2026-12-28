@@ -589,11 +589,14 @@ class Runner:
         # Vérifier l'absence de mouvement financier
         before, _ = self.account(item)
         # Déterminer le prochain numéro de séquence pour cette journée fictive
-        list_path = ("/api/v1/reconciliation/files?issuerId=" + quote(issuer_id, safe="")
-                     + "&settlementDate=" + fictional_date + "&size=100")
-        list_response = self.call("issuer", "GET", list_path, 200, "staff")
-        existing = list_response.get("content", []) if isinstance(list_response, dict) else []
-        max_seq = max((f.get("sequenceNumber", 0) for f in existing if isinstance(f, dict)), default=0)
+        # Sans les filtres issuerId/settlementDate : sur PostgreSQL, C répond 500 dès qu'une date est fournie (CFL-62).
+        list_response = self.call("issuer", "GET", "/api/v1/reconciliation/files?size=100", 200, "staff")
+        files = list_response.get("content", []) if isinstance(list_response, dict) else []
+        if len(files) >= 100:
+            raise Blocked("Liste de réconciliation incomplète (100 fichiers ou plus) : numéro de séquence incertain, aucun fichier envoyé.")
+        existing = [f for f in files if isinstance(f, dict)
+                    and f.get("issuerId") == issuer_id and f.get("settlementDate") == fictional_date]
+        max_seq = max((f.get("sequenceNumber", 0) for f in existing), default=0)
         next_seq = max_seq + 1
         if next_seq > 999:
             raise Blocked("Trop de fichiers pour cette journée fictive (> 999) : choisir une autre fictionalDate.")
