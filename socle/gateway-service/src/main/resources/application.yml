@@ -88,6 +88,10 @@ management:
   zipkin:
     tracing:
       endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
+  observations:
+    enable:
+      # CFL-76 : une trace montre le parcours du paiement, pas chaque étape interne de Spring Security
+      spring.security: false
 
 logging:
   pattern:
