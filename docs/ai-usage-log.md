@@ -572,6 +572,7 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 > - Le test du double remboursement comparait seulement les réponses : il vérifie maintenant le solde.
 > - L'IA avait d'abord conclu que « banque indisponible » ne respectait pas le cahier : le refus arrive en fait à l'ouverture du circuit breaker.
 > - Le code avait été commencé sur une ancienne branche, et une explication inventée sur les horaires de nuit a été retirée de la documentation.
+> - Le scénario de carte expirée était impossible à préparer : il utilise maintenant une carte virtuelle expirée (CFL-53).
 
 **Pourquoi ?**
 
@@ -579,4 +580,4 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 **Résultat final**
 
-> 13 scénarios préparés, 40 tests hors ligne réussis. Exécution sur la VM à faire.
+> 13 scénarios préparés, 48 tests hors ligne réussis. Exécution sur la VM à faire.

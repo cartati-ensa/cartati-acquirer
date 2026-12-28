@@ -356,6 +356,61 @@ class RunnerTests(unittest.TestCase):
         with self.assertRaises(cfl71.Blocked):
             cfl71.fixture(self.conf, "expired_card")
 
+    def test_virtual_expired_card_is_accepted(self):
+        # Carte virtuelle CFL-53 : mois/année encore valides + virtualExpiresAt passé
+        self.conf["fixtures"]["expired_card"]["expiryYear"] = 2099
+        self.conf["fixtures"]["expired_card"]["virtualExpiresAt"] = "2026-01-01T00:00:00Z"
+        item = cfl71.fixture(self.conf, "expired_card")
+        self.assertIsNotNone(item)
+
+    def test_virtual_expired_card_future_is_blocked(self):
+        self.conf["fixtures"]["expired_card"]["expiryYear"] = 2099
+        self.conf["fixtures"]["expired_card"]["virtualExpiresAt"] = "2099-01-01T00:00:00Z"
+        with self.assertRaises(cfl71.Blocked):
+            cfl71.fixture(self.conf, "expired_card")
+
+    def test_virtual_expired_card_malformed_is_blocked(self):
+        self.conf["fixtures"]["expired_card"]["expiryYear"] = 2099
+        self.conf["fixtures"]["expired_card"]["virtualExpiresAt"] = "2026-01-01"  # sans Z
+        with self.assertRaises(cfl71.Blocked):
+            cfl71.fixture(self.conf, "expired_card")
+
+    def test_physical_expired_card_still_works(self):
+        # La forme standard (expiryYear passé, sans virtualExpiresAt) reste valide
+        item = cfl71.fixture(self.conf, "expired_card")
+        self.assertIsNotNone(item)
+        self.assertIsNone(item.get("virtualExpiresAt"))
+
+    def test_virtual_expired_card_nine_decimals_accepted(self):
+        # Java peut renvoyer 9 décimales ; Python 3.10 refuse fromisoformat sur ce format
+        self.conf["fixtures"]["expired_card"]["expiryYear"] = 2099
+        self.conf["fixtures"]["expired_card"]["virtualExpiresAt"] = "2026-01-01T00:00:00.123456789Z"
+        item = cfl71.fixture(self.conf, "expired_card")
+        self.assertIsNotNone(item)
+
+    def test_virtual_expired_card_date_only_blocked(self):
+        # "2026-01-01Z" sans partie heure ne correspond pas au regex
+        self.conf["fixtures"]["expired_card"]["expiryYear"] = 2099
+        self.conf["fixtures"]["expired_card"]["virtualExpiresAt"] = "2026-01-01Z"
+        with self.assertRaises(cfl71.Blocked):
+            cfl71.fixture(self.conf, "expired_card")
+
+    def test_virtual_expired_card_invalid_month_blocked(self):
+        # Mois 13 passe le regex mais échoue à strptime
+        self.conf["fixtures"]["expired_card"]["expiryYear"] = 2099
+        self.conf["fixtures"]["expired_card"]["virtualExpiresAt"] = "2026-13-01T00:00:00Z"
+        with self.assertRaises(cfl71.Blocked):
+            cfl71.fixture(self.conf, "expired_card")
+
+    def test_virtual_expired_card_full_scenario_succeeds(self):
+        # Scénario complet en mémoire : carte virtuelle expirée => expired_card REUSSI
+        fixture = self.conf["fixtures"]["expired_card"]
+        fixture["expiryYear"] = 2099
+        fixture["virtualExpiresAt"] = "2026-01-01T00:00:00Z"
+        report, _ = self.run_memory()
+        row = next(r for r in report.data["cases"] if r["id"] == "expired_card")
+        self.assertEqual(row["result"], "REUSSI")
+
     def test_no_blocker_remains(self):
         self.assertEqual(cfl71.BLOCKERS, {})
 

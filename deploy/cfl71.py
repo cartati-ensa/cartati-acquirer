@@ -170,7 +170,24 @@ def fixture(config, key):
         raise Blocked("L'état déclaré de la fixture ne correspond pas au scénario.")
     now = dt.datetime.now(dt.timezone.utc)
     expired = (item["expiryYear"], item["expiryMonth"]) < (now.year, now.month)
-    if expired != (key == "expired_card"):
+    if key == "expired_card":
+        virtual_expires_at = item.get("virtualExpiresAt")
+        if virtual_expires_at is not None:
+            # Carte virtuelle CFL-53 : expiryMonth/Year encore valides, virtualExpiresAt strictement passé.
+            if expired:
+                raise Blocked("Carte virtuelle expirée : expiryMonth/Year doivent être encore valides ; utiliser la forme standard pour une carte physique expirée.")
+            _VAT_RE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z"
+            if not (isinstance(virtual_expires_at, str) and re.fullmatch(_VAT_RE, virtual_expires_at)):
+                raise Blocked("virtualExpiresAt doit être ISO 8601 UTC avec secondes et suffixe Z (ex. 2026-12-28T10:00:00Z).")
+            try:
+                vat = dt.datetime.strptime(virtual_expires_at[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=dt.timezone.utc)
+            except ValueError:
+                raise Blocked("virtualExpiresAt malformé (ISO 8601 UTC attendu, ex. 2026-12-28T10:00:00Z).")
+            if vat >= now:
+                raise Blocked("virtualExpiresAt doit être strictement passé (carte virtuelle non encore expirée).")
+        elif not expired:
+            raise Blocked("Utiliser une vraie carte expirée (mois/année passés) ou une carte virtuelle expirée (virtualExpiresAt).")
+    elif expired:
         raise Blocked("Utiliser une vraie carte expirée pour ce cas et une date valide pour les autres.")
     if key == "limit_exceeded" and not (integer(item.get("dailyLimitCents"))
             and 0 < item["dailyLimitCents"] < item["amountCents"]):

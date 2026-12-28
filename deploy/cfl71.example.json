@@ -35,7 +35,8 @@
     "cardState": "ACTIVE",
     "amountCents": 1000,
     "dailyLimitCents": null,
-    "refundAmountCents": null
+    "refundAmountCents": null,
+    "virtualExpiresAt": null
   },
   "_reconciliationFixtureTemplate": {
     "issuerId": "issuer-service",
