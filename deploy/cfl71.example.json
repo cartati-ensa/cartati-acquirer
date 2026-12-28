@@ -20,6 +20,7 @@
     "limit_exceeded": null,
     "invalid_otp": null,
     "fraud": null,
+    "bank_unavailable": null,
     "timeout_reversal": null,
     "duplicate": null,
     "full_refund": null,
