@@ -378,6 +378,39 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 ---
 
+### Entrée 10 — Spring Security à la Gateway (CFL-76)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Bahae Eddine Mekrane | 2026-12-28 | CFL-76 | Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> Remplacer le filtre JWT écrit à la main par Spring Security, demandé par le cahier des charges (§6), sans changer les jetons ni les applications.
+
+**Proposition de l'IA**
+
+> `SecurityConfig` vérifie le jeton (serveur de ressources OAuth2) ; `IdentityFilter` transmet `X-User-Id` et `X-User-Role` et refuse un compte bloqué.
+
+**Éléments conservés**
+
+> Les routes publiques et les réponses 401 et 403 d'avant.
+
+**Éléments corrigés ou rejetés**
+
+> - N'accepter que HS256 : rejeté. L'algorithme dépend de la longueur du secret, tous les jetons auraient pu être refusés.
+> - Le pare-feu par défaut rend les en-têtes non modifiables avec notre version de Spring : ses contrôles d'adresse sont gardés, mais la requête d'origine est transmise.
+
+**Pourquoi ?**
+
+> Une erreur à la Gateway bloque toutes les connexions. Un test démarre donc la vraie Gateway devant un faux service.
+
+**Résultat final**
+
+> À compléter par Bahae : résultat de Jenkins et essai sur la VM.
+
+---
+
 ## Équipe Switch
 
 ### Entrée 1 — Annulations relancées, délais et montants décimaux (CFL-74)

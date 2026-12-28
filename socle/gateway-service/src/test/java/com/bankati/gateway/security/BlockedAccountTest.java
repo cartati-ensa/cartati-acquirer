@@ -1,18 +1,17 @@
 package com.bankati.gateway.security;
 
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
+import org.springframework.security.core.context.ReactiveSecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Date;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -20,20 +19,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** CFL-19 : un compte bloqué ne garde pas l'accès avec un jeton encore valide. */
 class BlockedAccountTest {
 
-    private static final String SECRET = "secret-de-test-de-plus-de-32-caracteres";
     private static final String USER = "11111111-1111-1111-1111-111111111111";
     private static final String BANK = "/api/v1/cardholder/accounts/me";
 
     private final AtomicInteger calls = new AtomicInteger();
     private volatile HttpStatus userServiceStatus = HttpStatus.OK;
     private boolean forwarded;
-    private JwtAuthenticationFilter filter;
+    private IdentityFilter filter;
 
     @BeforeEach
     void setUp() {
-        JwtGatewayProperties properties = new JwtGatewayProperties();
-        properties.setSecret(SECRET);
-        filter = new JwtAuthenticationFilter(properties, newClient());
+        filter = new IdentityFilter(newClient());
     }
 
     private AccountStatusClient newClient() {
@@ -46,17 +42,15 @@ class BlockedAccountTest {
     }
 
     private HttpStatus call(String path) {
-        String token = Jwts.builder().subject(USER).claim("role", "CLIENT").claim("mustChangePassword", false)
-                .expiration(new Date(System.currentTimeMillis() + 60_000))
-                .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8))).compact();
-        MockServerWebExchange exchange = MockServerWebExchange.from(
-                MockServerHttpRequest.get(path).header("Authorization", "Bearer " + token));
+        // Jeton déjà vérifié par Spring Security (voir GatewaySecurityTest)
+        Jwt jwt = Jwt.withTokenValue("jeton").header("alg", "HS256").subject(USER).claim("role", "CLIENT").build();
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get(path));
         forwarded = false;
         filter.filter(exchange, next -> {
             forwarded = true;
             assertThat(next.getRequest().getHeaders().getFirst("X-User-Id")).isEqualTo(USER);
             return Mono.empty();
-        }).block();
+        }).contextWrite(ReactiveSecurityContextHolder.withAuthentication(new JwtAuthenticationToken(jwt))).block();
         return exchange.getResponse().getStatusCode() == null
                 ? null : HttpStatus.valueOf(exchange.getResponse().getStatusCode().value());
     }
