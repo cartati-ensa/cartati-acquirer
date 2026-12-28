@@ -581,3 +581,68 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 **Résultat final**
 
 > 13 scénarios préparés, 48 tests hors ligne réussis. Exécution sur la VM à faire.
+
+---
+
+### Entrée 4 — Spring Security dans l’émetteur (CFL-76)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Bahae Eddine Mekrane | 2026-12-28 | CFL-76 | Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> Continuer CFL-76 dans l'émetteur, une fois la Gateway validée sur la VM.
+
+**Proposition de l'IA**
+
+> Spring Security vérifie le jeton et le rôle avant les contrôleurs ; la classe écrite à la main (JwtValidator) disparaît.
+
+**Éléments conservés**
+
+> Mêmes jetons, mêmes réponses 401, 403 et 503. Les routes appelées par le switch restent sans jeton, donc rien ne change pour les paiements.
+
+**Éléments corrigés ou rejetés**
+
+> Une route oubliée dans la configuration est refusée au lieu d'être ouverte. Les tests de contrat du switch chargent la vraie configuration, sinon Spring Security leur demanderait un mot de passe.
+
+**Pourquoi ?**
+
+> Le cahier des charges (§6) demande Spring Security (JWT), et un contrôle écrit une fois ne peut pas être oublié dans un contrôleur.
+
+**Résultat final**
+
+> Code relu et types vérifiés, tests non lancés avant Jenkins. À compléter par Bahae : résultat de Jenkins et essai sur la VM.
+
+
+---
+
+### Entrée 5 — Préparation des scénarios sur la VM (CFL-71)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Bahae Eddine Mekrane | 2026-12-28 | CFL-71 | Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> Corriger l'oubli dans l'exemple de configuration et montrer comment lancer les scénarios sur la VM.
+
+**Proposition de l'IA**
+
+> Un script crée les comptes et les cartes de test par les API, puis écrit la configuration privée.
+
+**Éléments conservés**
+
+> Une carte par scénario, pour que l'anti-fraude ne confonde pas les refus.
+
+**Éléments corrigés ou rejetés**
+
+> Un test compare l'exemple à la liste des treize scénarios : le même oubli serait maintenant détecté.
+
+**Pourquoi ?**
+
+> Recopier douze cartes à la main prend du temps et provoque des erreurs.
+
+**Résultat final**
+
+> 55 tests hors ligne réussis. À compléter par Bahae : résultats obtenus sur la VM.
