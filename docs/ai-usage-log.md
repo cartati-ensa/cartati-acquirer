@@ -407,7 +407,7 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 **Résultat final**
 
-> À compléter par Bahae : résultat de Jenkins et essai sur la VM.
+> Jenkins réussi, déployé le 28/12. Essais sur la VM réussis : connexion d'un client, de l'agence et du commerçant, paiement en boutique sans compte, mot de passe provisoire à changer, client bloqué renvoyé à la connexion.
 
 ---
 
@@ -443,7 +443,7 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 **Résultat final**
 
-> Tests ajoutés pour chaque cas. À compléter par Bahae : résultat de Jenkins et essai sur la VM.
+> Tests ajoutés pour chaque cas. Jenkins réussi, déployé le 28/12. La relance d'une annulation perdue n'a pas été essayée sur la VM.
 
 ---
 
@@ -475,7 +475,7 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 **Résultat final**
 
-> 10 tests du calcul réussis. À compléter par Bahae : résultat de Jenkins et essai sur la VM.
+> 10 tests du calcul réussis. Au premier passage, 6 tests du circuit breaker échouaient dans Jenkins : ils utilisent toujours la même carte, que le nouveau score finissait par refuser. Seuil relevé dans ce test seulement, puis Jenkins réussi. Essais sur la VM réussis.
 
 ---
 
@@ -544,7 +544,7 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 **Résultat final**
 
-> 53 tests front réussis. À compléter par Bahae : résultat de Jenkins et essai sur la VM.
+> 53 tests front réussis. Jenkins réussi, déployé le 28/12. Essais de la carte prépayée réussis sur la VM.
 
 ---
 
@@ -612,7 +612,7 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 **Résultat final**
 
-> Code relu et types vérifiés, tests non lancés avant Jenkins. À compléter par Bahae : résultat de Jenkins et essai sur la VM.
+> Jenkins réussi, déployé le 28/12. Essais sur la VM réussis : connexion d'un client et de l'agence, paiement avec OTP, blocage d'une carte.
 
 
 ---
@@ -645,4 +645,4 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 **Résultat final**
 
-> 55 tests hors ligne réussis. À compléter par Bahae : résultats obtenus sur la VM.
+> 55 tests hors ligne réussis. Script pas encore utilisé sur la VM : Safia avait déjà préparé ses propres cartes, avec 10 scénarios réussis sur 13 le 28/12. Exécution complète prévue avant la soutenance.
