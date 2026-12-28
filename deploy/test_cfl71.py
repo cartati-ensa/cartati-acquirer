@@ -21,29 +21,68 @@ def config():
               "credentials": {role: {"phoneNumber": role + "-private-login", "password": "secret-password"}
                               for role in ("staff", "client", "merchant")}, "fixtures": {}}
     for index, (key, _, _) in enumerate(cfl71.CASES):
-        if key in cfl71.BLOCKERS:
+        if key in cfl71.BLOCKERS or key == "missing_reconciliation":
             continue
         result["fixtures"][key] = {"cardNumber": str(4000000000000000 + index), "cvv": "987",
                                    "expiryMonth": 1, "expiryYear": 2000 if key == "expired_card" else 2099,
                                    "accountNumber": "private-account-" + key.replace("_", "-"), "amountCents": 1000,
                                    "cardState": {"blocked_card": "BLOCKED", "expired_card": "EXPIRED"}.get(key, "ACTIVE"),
                                    "dailyLimitCents": 500 if key == "limit_exceeded" else 100000}
+    result["fixtures"]["partial_refund"]["refundAmountCents"] = 400  # < amountCents=1000
+    result["fixtures"]["missing_reconciliation"] = {
+        "issuerId": "issuer-service",
+        "fictionalDate": "2025-01-01",
+        "accountNumber": "private-account-reconciliation",
+    }
     return result
 
 
 class MemoryTransport:
     """Petit fournisseur contractuel: sert à éprouver le runner, pas le produit CARTATI."""
-    def __init__(self, conf, double_reserve=False, double_capture=False, creation_http=201, staff_role="ADMIN"):
+    def __init__(self, conf, double_reserve=False, double_capture=False, creation_http=201,
+                 staff_role="ADMIN", double_refund=False, bank_unavailable_trigger=0):
         self.conf = conf
         self.calls, self.orders, self.transactions = [], {}, {}
         self.double_reserve, self.double_capture, self.creation_http = double_reserve, double_capture, creation_http
+        self.double_refund = double_refund
+        self.bank_unavailable_trigger = bank_unavailable_trigger
+        self.bank_unavailable_attempts = 0
         self.balances = {key: [500 if key == "insufficient_funds" else 10000, 0] for key in conf["fixtures"]}
         self.otp = "654321"
         self.staff_role = staff_role
         self.fault = None
+        self.reconciliation_files = []
 
     def request(self, service, method, path, token=None, body=None, transaction_id=None, expect_json=True):
         self.calls.append((service, method, path))
+        if service == "issuer" and "/api/v1/reconciliation/files" in path:
+            if method == "GET":
+                content = [{"sequenceNumber": f["sequenceNumber"]} for f in self.reconciliation_files]
+                return 200, {"content": content, "totalElements": len(content)}
+            if method == "POST":
+                csv_content = body.get("csvContent", "") if isinstance(body, dict) else ""
+                invented_tx_id = None
+                for line in csv_content.split("\n"):
+                    if line.startswith("D;"):
+                        parts = line.split(";")
+                        if len(parts) > 3:
+                            invented_tx_id = parts[3]
+                            break
+                filename = body.get("filename", "") if isinstance(body, dict) else ""
+                seq_str = filename.rsplit("_", 1)[-1].replace(".csv", "")
+                seq = int(seq_str) if seq_str.isdigit() else 1
+                self.reconciliation_files.append({"sequenceNumber": seq, "filename": filename,
+                                                   "fictionalTxId": invented_tx_id})
+                return 200, {
+                    "validationStatus": "VALID",
+                    "processingStatus": "RECONCILED",
+                    "fileId": str(uuid.uuid5(uuid.NAMESPACE_URL, filename)),
+                    "discrepancies": [{
+                        "transactionId": invented_tx_id, "refundId": None,
+                        "movementType": "CAPTURE", "discrepancyType": "MISSING_AT_ISSUER",
+                        "explanation": "test-not-found",
+                    }],
+                }
         if path == "/api/auth/login":
             role = body["phoneNumber"].split("-")[0]
             return 200, {"token": "jwt-private-" + role, "role": {"staff": self.staff_role, "client": "CLIENT", "merchant": "MERCHANT"}[role],
@@ -64,13 +103,25 @@ class MemoryTransport:
             balance, reserved = self.balances[key]
             return 200, {"balanceCents": balance, "reservedBalanceCents": reserved, "currency": "MAD", "status": "ACTIVE", "ownerUserId": "client-id"}
         if path == "/api/transactions" and method == "POST":
-            key = next(k for k, item in self.conf["fixtures"].items() if item["cardNumber"] == body["cardNumber"])
+            key = next(k for k, item in self.conf["fixtures"].items()
+                       if isinstance(item, dict) and item.get("cardNumber") == body["cardNumber"])
             order = body["orderReference"]
             if order in self.orders:
                 if self.double_reserve:
                     self.balances[key][1] += body["amountCents"]
                 return self.creation_http, copy.deepcopy(self.transactions[self.orders[order]]["response"])
             tx = str(uuid.uuid5(uuid.NAMESPACE_URL, order))
+            if key == "bank_unavailable" and self.fault == "BANQUE_INDISPONIBLE":
+                self.bank_unavailable_attempts += 1
+                if self.bank_unavailable_attempts <= self.bank_unavailable_trigger:
+                    return 503, {}   # circuit fermé
+                # Circuit ouvert : refus immédiat, C n'est pas contactée
+                response = {"transactionId": tx, "status": "REFUSEE", "refusalCode": "BANQUE_INDISPONIBLE",
+                            "otpRequired": False, "amountCents": body["amountCents"], "currency": "MAD"}
+                self.transactions[tx] = {"response": response, "key": key, "attempts": 0,
+                                         "not_at_issuer": True}
+                self.orders[order] = tx
+                return 201, copy.deepcopy(response)
             if key == "timeout_reversal" and self.fault == "BANQUE_LENTE":
                 # B expire puis annule: C réserve et libère aussitôt (effet net nul côté soldes).
                 response = {"transactionId": tx, "status": "ANNULEE", "refusalCode": "BANQUE_INDISPONIBLE",
@@ -96,6 +147,9 @@ class MemoryTransport:
         if method == "GET":
             if path.endswith("/otp"):
                 return 200, {"otp": self.otp}
+            # C ne connaît pas les transactions refusées par le circuit disjoncteur
+            if service == "issuer" and entry.get("not_at_issuer"):
+                return 404, {}
             value = copy.deepcopy(response)
             refusal = value.pop("refusalCode", None)
             # Après reversal, l'autorisation C est ANNULEE sans declineCode (contrat réel).
@@ -109,7 +163,27 @@ class MemoryTransport:
                 response.update(status="REFUSEE", refusalCode="OTP_INVALIDE", otpRequired=False)
                 self.balances[key][1] -= 1000
             return 200, copy.deepcopy(response)
+        if path.endswith("/refunds"):
+            refund_id = body.get("refundId") if isinstance(body, dict) else None
+            refund_amount = body.get("amountCents", 0) if isinstance(body, dict) else 0
+            # Idempotence : même refundId → même réponse, sauf double_refund (crédite quand même)
+            if refund_id and refund_id == entry.get("lastRefundId"):
+                if self.double_refund:
+                    self.balances[key][0] += refund_amount   # second crédit silencieux
+                return 200, copy.deepcopy(entry["refundResponse"])
+            captured = entry.get("capturedAmount", 1000)
+            entry["refundedAmount"] = entry.get("refundedAmount", 0) + refund_amount
+            entry["lastRefundId"] = refund_id
+            self.balances[key][0] += refund_amount
+            if entry["refundedAmount"] >= captured:
+                response.update(status="REMBOURSEE")
+            result = copy.deepcopy(response)
+            result["refundedAmountCents"] = entry["refundedAmount"]
+            result["capturedAmountCents"] = captured
+            entry["refundResponse"] = copy.deepcopy(result)
+            return 200, result
         if path.endswith("/capture"):
+            entry["capturedAmount"] = entry.get("capturedAmount", 0) + (body.get("amountCents", 1000) if body else 1000)
             if response["status"] != "CAPTUREE":
                 self.balances[key][0] -= 1000
                 self.balances[key][1] -= 1000
@@ -138,18 +212,19 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(cfl71.main(["--output", str(target)]), 2)
         rows = json.loads((target / "results.json").read_text())["cases"]
         self.assertEqual(len(rows), 13)
-        self.assertEqual(sum(row["result"] == "BLOQUE" for row in rows), 4)
+        self.assertEqual(sum(row["result"] == "BLOQUE" for row in rows), 0)
         self.assertFalse(any(row["result"] == "REUSSI" for row in rows))
 
-    def test_supported_cases_check_effects_but_full_suite_stays_incomplete(self):
+    def test_all_cases_succeed_in_memory_with_exit_code_zero(self):
         report, transport = self.run_memory()
-        self.assertEqual(sum(row["result"] == "REUSSI" for row in report.data["cases"]), 9)
-        self.assertEqual(report.exit_code(), 2)
+        self.assertEqual(sum(row["result"] == "REUSSI" for row in report.data["cases"]), 13)
+        self.assertEqual(report.exit_code(), 0)
         self.assertEqual(transport.balances["invalid_otp"], [10000, 0])
         self.assertEqual(transport.balances["duplicate"], [9000, 0])
         self.assertEqual(transport.balances["timeout_reversal"], [10000, 0])
-        # Le runner ne déclenche jamais lui-même refund/reversal/cancel: B gère l'annulation en interne.
-        operations = ("/refunds", "/reversals", "/cancel")
+        self.assertEqual(transport.balances["bank_unavailable"], [10000, 0])
+        # Le runner ne déclenche jamais reversal ou cancel.
+        operations = ("/reversals", "/cancel")
         self.assertFalse(any(path.endswith(op) for op in operations for _, _, path in transport.calls))
         self.assertIsNone(transport.fault)
 
@@ -184,7 +259,7 @@ class RunnerTests(unittest.TestCase):
                         body.pop(key)
                 return status, body
         report, _ = self.run_memory(NoNullableCode(self.conf))
-        self.assertEqual(sum(row["result"] == "REUSSI" for row in report.data["cases"]), 9)
+        self.assertEqual(sum(row["result"] == "REUSSI" for row in report.data["cases"]), 13)
 
     def test_http_200_on_creation_fails_and_stops_later_payments(self):
         report, transport = self.run_memory(MemoryTransport(self.conf, creation_http=200))
@@ -216,7 +291,8 @@ class RunnerTests(unittest.TestCase):
         for secret in ("secret-password", "jwt-private", "private-login", "private-account", "private-upstream-message", "private-pan-value", '"otp":', '"cvv":'):
             self.assertNotIn(secret, evidence)
         for item in self.conf["fixtures"].values():
-            self.assertNotIn(item["cardNumber"], evidence)
+            if "cardNumber" in item:
+                self.assertNotIn(item["cardNumber"], evidence)
 
     def test_transport_passes_secrets_only_on_stdin_and_never_pulls_image(self):
         reply = subprocess.CompletedProcess([], 0, '{}\n200', "ignored-private-stderr")
@@ -280,13 +356,8 @@ class RunnerTests(unittest.TestCase):
         with self.assertRaises(cfl71.Blocked):
             cfl71.fixture(self.conf, "expired_card")
 
-    def test_each_blocker_reason_names_its_remaining_prerequisite(self):
-        prerequisites = {"bank_unavailable": "CFL-41",
-                         "full_refund": "CFL-58", "partial_refund": "CFL-58",
-                         "missing_reconciliation": "CFL-62"}
-        self.assertEqual(set(cfl71.BLOCKERS), set(prerequisites))
-        for key, ticket in prerequisites.items():
-            self.assertIn(ticket, cfl71.BLOCKERS[key])
+    def test_no_blocker_remains(self):
+        self.assertEqual(cfl71.BLOCKERS, {})
 
     def timeout_row(self, report):
         return next(row for row in report.data["cases"] if row["id"] == "timeout_reversal")
@@ -372,6 +443,124 @@ class RunnerTests(unittest.TestCase):
         data = json.loads((report.directory / "results.json").read_text())
         self.assertEqual(data["reverifiedAgainst"], cfl71.REVERIFIED_AGAINST)
         self.assertFalse(data["deployedVersionsVerified"])
+
+
+    def test_bank_unavailable_refuses_after_five_503s(self):
+        report, transport = self.run_memory(MemoryTransport(self.conf, bank_unavailable_trigger=5))
+        row = next(r for r in report.data["cases"] if r["id"] == "bank_unavailable")
+        self.assertEqual(row["result"], "REUSSI")
+        self.assertEqual(transport.bank_unavailable_attempts, 6)  # 5 × 503, 1 × 201
+        self.assertEqual(transport.balances["bank_unavailable"], [10000, 0])
+        self.assertIsNone(transport.fault)
+
+    def test_bank_unavailable_refuses_immediately(self):
+        report, transport = self.run_memory(MemoryTransport(self.conf, bank_unavailable_trigger=0))
+        row = next(r for r in report.data["cases"] if r["id"] == "bank_unavailable")
+        self.assertEqual(row["result"], "REUSSI")
+        self.assertEqual(transport.bank_unavailable_attempts, 1)
+        self.assertIsNone(transport.fault)
+
+    def test_bank_unavailable_no_refusal_gives_echec(self):
+        report, transport = self.run_memory(MemoryTransport(self.conf, bank_unavailable_trigger=999))
+        row = next(r for r in report.data["cases"] if r["id"] == "bank_unavailable")
+        self.assertEqual(row["result"], "ECHEC")
+        self.assertEqual(report.exit_code(), 1)
+        self.assertIsNone(transport.fault)  # panne désactivée même en cas d'échec
+
+    def test_bank_unavailable_blocked_without_admin(self):
+        report, transport = self.run_memory(MemoryTransport(self.conf, staff_role="AGENT"))
+        row = next(r for r in report.data["cases"] if r["id"] == "bank_unavailable")
+        self.assertEqual(row["result"], "BLOQUE")
+        self.assertIn("ADMIN", row["reason"])
+        self.assertFalse(any(method == "PUT" for _, method, path in transport.calls
+                             if cfl71.FAULT_MODE_PATH in path))
+
+    def test_bank_unavailable_blocked_without_slot(self):
+        self.conf["faultModeSlotConfirmed"] = False
+        report, transport = self.run_memory()
+        row = next(r for r in report.data["cases"] if r["id"] == "bank_unavailable")
+        self.assertEqual(row["result"], "BLOQUE")
+        self.assertFalse(any(method == "PUT" for _, method, path in transport.calls
+                             if cfl71.FAULT_MODE_PATH in path))
+
+    def test_bank_unavailable_executed_last(self):
+        report, transport = self.run_memory(MemoryTransport(self.conf, bank_unavailable_trigger=0))
+        # 13 cas réussis, bank_unavailable toujours à l'index 7 dans le rapport
+        self.assertEqual(sum(r["result"] == "REUSSI" for r in report.data["cases"]), 13)
+        rows = report.data["cases"]
+        self.assertEqual(rows[7]["id"], "bank_unavailable")
+        # Ses orderReferences apparaissent en dernier dans transport.orders
+        orders_list = list(transport.orders.keys())
+        last_other = max((i for i, o in enumerate(orders_list) if "bank_unavailable" not in o), default=-1)
+        first_bank = min((i for i, o in enumerate(orders_list) if "bank_unavailable" in o), default=len(orders_list))
+        self.assertGreater(first_bank, last_other)
+
+    def test_full_refund_credits_account_and_marks_remboursee(self):
+        report, transport = self.run_memory()
+        row = next(r for r in report.data["cases"] if r["id"] == "full_refund")
+        self.assertEqual(row["result"], "REUSSI")
+        self.assertEqual(transport.balances["full_refund"], [10000, 0])  # solde restauré
+
+    def test_partial_refund_keeps_capturee_and_credits_partial_amount(self):
+        report, transport = self.run_memory()
+        row = next(r for r in report.data["cases"] if r["id"] == "partial_refund")
+        self.assertEqual(row["result"], "REUSSI")
+        # débit net = amountCents(1000) - refundAmountCents(400) = 600
+        self.assertEqual(transport.balances["partial_refund"], [9400, 0])
+
+    def test_second_refund_is_detected_via_balance_check(self):
+        report, _ = self.run_memory(MemoryTransport(self.conf, double_refund=True))
+        row = next(r for r in report.data["cases"] if r["id"] == "full_refund")
+        self.assertEqual(row["result"], "ECHEC")
+        self.assertIn("solde et réservation", row["reason"])
+        self.assertEqual(report.exit_code(), 1)
+
+    def test_missing_reconciliation_reports_missing_at_issuer_without_balance_change(self):
+        report, transport = self.run_memory()
+        row = next(r for r in report.data["cases"] if r["id"] == "missing_reconciliation")
+        self.assertEqual(row["result"], "REUSSI")
+        self.assertNotIn("missing_reconciliation",
+                         [e["key"] for e in transport.transactions.values()])
+        self.assertEqual(transport.balances["missing_reconciliation"], [10000, 0])
+
+    def test_missing_at_issuer_absent_gives_echec(self):
+        class NoDiscrepancy(MemoryTransport):
+            def request(self, service, method, path, *args, **kwargs):
+                status, body = super().request(service, method, path, *args, **kwargs)
+                if service == "issuer" and "/api/v1/reconciliation/files" in path and method == "POST":
+                    body["discrepancies"] = []
+                return status, body
+        report, _ = self.run_memory(NoDiscrepancy(self.conf))
+        row = next(r for r in report.data["cases"] if r["id"] == "missing_reconciliation")
+        self.assertEqual(row["result"], "ECHEC")
+
+    def test_reconciliation_bad_processing_status_gives_echec(self):
+        class BadStatus(MemoryTransport):
+            def request(self, service, method, path, *args, **kwargs):
+                status, body = super().request(service, method, path, *args, **kwargs)
+                if service == "issuer" and "/api/v1/reconciliation/files" in path and method == "POST":
+                    body["processingStatus"] = "FAILED_VALIDATION"
+                return status, body
+        report, _ = self.run_memory(BadStatus(self.conf))
+        row = next(r for r in report.data["cases"] if r["id"] == "missing_reconciliation")
+        self.assertEqual(row["result"], "ECHEC")
+
+    def test_two_reconciliation_runs_use_consecutive_sequence_numbers(self):
+        # Première exécution
+        transport1 = MemoryTransport(self.conf)
+        report1 = cfl71.Report(Path(self.temp.name) / "run1", "test-run-1", executing=True)
+        cfl71.Runner(self.conf, transport1, report1).execute()
+        self.assertEqual(len(transport1.reconciliation_files), 1)
+        self.assertEqual(transport1.reconciliation_files[0]["sequenceNumber"], 1)
+
+        # Deuxième exécution avec l'état de la première (simule une relance)
+        transport2 = MemoryTransport(self.conf)
+        transport2.reconciliation_files = list(transport1.reconciliation_files)
+        report2 = cfl71.Report(Path(self.temp.name) / "run2", "test-run-2", executing=True)
+        cfl71.Runner(self.conf, transport2, report2).execute()
+        self.assertEqual(transport2.reconciliation_files[-1]["sequenceNumber"], 2)
+        row2 = next(r for r in report2.data["cases"] if r["id"] == "missing_reconciliation")
+        self.assertEqual(row2["result"], "REUSSI")
 
 
 if __name__ == "__main__":

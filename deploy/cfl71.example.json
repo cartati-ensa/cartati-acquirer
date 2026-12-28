@@ -21,7 +21,10 @@
     "invalid_otp": null,
     "fraud": null,
     "timeout_reversal": null,
-    "duplicate": null
+    "duplicate": null,
+    "full_refund": null,
+    "partial_refund": null,
+    "missing_reconciliation": null
   },
   "fixtureTemplate": {
     "cardNumber": "A_RENSEIGNER_DANS_LA_COPIE_PRIVEE",
@@ -31,6 +34,12 @@
     "accountNumber": "A-RENSEIGNER",
     "cardState": "ACTIVE",
     "amountCents": 1000,
-    "dailyLimitCents": null
+    "dailyLimitCents": null,
+    "refundAmountCents": null
+  },
+  "_reconciliationFixtureTemplate": {
+    "issuerId": "issuer-service",
+    "fictionalDate": "2025-01-01",
+    "accountNumber": "A-RENSEIGNER"
   }
 }

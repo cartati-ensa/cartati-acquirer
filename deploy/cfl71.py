@@ -28,11 +28,18 @@ PREPARED_AGAINST = {
 # (CFL-61 côté B expose un déclencheur interne POST /api/v1/admin/settlements non exposé par la Gateway;
 # la réconciliation CFL-62 côté émetteur C reste à faire). Détail daté dans docs/cfl71-scenarios.md.
 # Aucune panne déclenchée dans cette préparation.
+# Re-vérification du 28/12/2026 sur main: acquirer aa9df85, switch 489846d, issuer b8f5892.
+# NOUVEAU: CFL-58 (acquéreur A) fusionné: POST /api/transactions/{id}/refunds disponible; full_refund
+# et partial_refund désormais exécutables. CFL-62 (émetteur C) fusionné: POST
+# /api/v1/reconciliation/files accepte {filename,csvContent} JSON + Bearer staff; missing_reconciliation
+# désormais exécutable. bank_unavailable également exécutable: circuit disjoncteur (≤6 tentatives,
+# 503 puis 201 REFUSEE/BANQUE_INDISPONIBLE), exécuté en dernier (circuit ouvert ~15 s).
+# Plus aucun cas bloqué.
 REVERIFIED_AGAINST = {
-    "date": "2026-12-23",
-    "acquirer": "ac8a096",
-    "switch": "3745919",
-    "issuer": "fd01a79",
+    "date": "2026-12-28",
+    "acquirer": "aa9df85",
+    "switch": "489846d",
+    "issuer": "b8f5892",
 }
 # CFL-43 (Gateway A) : route encadrant vers le mode panne du switch, protégée par rôle ADMIN.
 FAULT_MODE_PATH = "/api/v1/admin/failure-mode"
@@ -45,19 +52,17 @@ CASES = (
     ("limit_exceeded", "Plafond dépassé", "201 REFUSEE / PLAFOND_DEPASSE; aucun mouvement"),
     ("invalid_otp", "OTP invalide", "2 OTP: 200 EN_ATTENTE sans refus; 3e: 200 REFUSEE / OTP_INVALIDE; réservation libérée"),
     ("fraud", "Suspicion de fraude (CVV invalide)", "201 REFUSEE / SUSPICION_FRAUDE; aucun mouvement"),
-    ("bank_unavailable", "Banque indisponible", "A→B cible: 200 ANNULEE / BANQUE_INDISPONIBLE après reversal; aucune réservation résiduelle"),
+    ("bank_unavailable", "Banque indisponible", "fault BANQUE_INDISPONIBLE; ≤6 tentatives; 503 (circuit fermé) puis 201 REFUSEE/BANQUE_INDISPONIBLE (circuit ouvert); C: 404 (rien n'est parti à la banque); aucun débit"),
     ("timeout_reversal", "Timeout puis annulation automatique", "Mode BANQUE_LENTE (CFL-43): B expire à 5 s, reversal auto; A 201 ANNULEE / BANQUE_INDISPONIBLE; C ANNULEE; aucun débit; réservation libérée"),
     ("duplicate", "Demande en doublon", "2 créations identiques: 201, même réponse et transactionId; une réservation; capture rejouée sans double débit"),
-    ("full_refund", "Remboursement total", "B→C: 200 SUCCESS; A→B: 200 ACCEPTE / REMBOURSEE; cumul = capturé; crédit exact"),
-    ("partial_refund", "Remboursement partiel", "B→C: 200 SUCCESS; A→B: 200 ACCEPTE / CAPTUREE; cumul < capturé; crédit exact"),
-    ("missing_reconciliation", "Transaction manquante en réconciliation", "Transaction manquante signalée avec transactionId; format/API encore à livrer"),
+    ("full_refund", "Remboursement total", "paiement+OTP+capture; POST /refunds total; REMBOURSEE; refundedAmountCents=capturé; crédit exact; replay refundId sans second crédit"),
+    ("partial_refund", "Remboursement partiel", "paiement+OTP+capture; POST /refunds montant partiel; CAPTUREE; refundedAmountCents<capturé; crédit partiel; replay sans second crédit"),
+    ("missing_reconciliation", "Transaction manquante en réconciliation", "POST /api/v1/reconciliation/files (JWT staff, réseau interne); transaction fictive absente signalée MISSING_AT_ISSUER; aucun solde modifié"),
 )
-BLOCKERS = {
-    "bank_unavailable": "CFL-41 (switch B) livré, mais le mode BANQUE_INDISPONIBLE lève une erreur immédiate (rien n'est envoyé à C) et A traduit en 503 SWITCH_UNAVAILABLE: pas de reversal ni d'ANNULEE. L'attendu « ANNULEE après reversal » correspond au timeout (couvert par timeout_reversal); l'attendu propre de ce cas doit être arbitré collectivement avant exécution.",
-    "full_refund": "CFL-58 (acquéreur A): route de remboursement commerçant absente chez A. Relais B refunds (CFL-69) et fournisseur C refunds (CFL-50) fusionnés, mais ne prouvent pas A→B→C sans l'entrée A.",
-    "partial_refund": "CFL-58 (acquéreur A): route de remboursement commerçant absente chez A; ne pas appeler directement B ou C pour déclarer le cas complet.",
-    "missing_reconciliation": "CFL-62 (émetteur C) à faire: aucun endpoint/batch de réconciliation (détection d'écart) côté C dans les sources examinées. CFL-61 (switch B) expose bien POST /api/v1/admin/settlements (déclenche la compensation, envoi Kafka) mais c'est une route INTERNE délibérément non exposée par la Gateway: hors de portée de ce runner, et déclencher la compensation n'est pas réconcilier. Aucun endpoint inventé, aucun SQL destructif.",
-}
+BLOCKERS = {}
+# Cas différé : exécuté EN DERNIER car le circuit disjoncteur reste ouvert ~15 s après BANQUE_INDISPONIBLE,
+# ce qui ferait échouer les paiements suivants sur le switch commun.
+DEFERRED_LAST = frozenset({"bank_unavailable"})
 CODES = {"SOLDE_INSUFFISANT", "CARTE_BLOQUEE", "CARTE_EXPIREE", "PLAFOND_DEPASSE",
          "OTP_INVALIDE", "SUSPICION_FRAUDE", "BANQUE_INDISPONIBLE"}
 STATUSES = {"EN_ATTENTE", "AUTORISEE", "REFUSEE", "ANNULEE", "CAPTUREE", "REMBOURSEE"}
@@ -104,6 +109,8 @@ def public_decision(body):
             result["amountCents"] = body["amountCents"]
         if "currency" in body:
             result["currency"] = "MAD" if body["currency"] == "MAD" else "INCONNU"
+        if integer(body.get("refundedAmountCents")):
+            result["refundedAmountCents"] = body["refundedAmountCents"]
     return result
 
 
@@ -168,6 +175,31 @@ def fixture(config, key):
     if key == "limit_exceeded" and not (integer(item.get("dailyLimitCents"))
             and 0 < item["dailyLimitCents"] < item["amountCents"]):
         raise Blocked("Fixture plafond: déclarer le plafond réel et un montant strictement supérieur.")
+    if key == "partial_refund":
+        if not (integer(item.get("refundAmountCents")) and 0 < item["refundAmountCents"] < item["amountCents"]):
+            raise Blocked("Fixture remboursement partiel: refundAmountCents requis et < amountCents.")
+    return item
+
+
+def reconciliation_config(config):
+    item = config["fixtures"].get("missing_reconciliation")
+    if not isinstance(item, dict):
+        raise Blocked("Fixture réconciliation absente; aucun fichier envoyé.")
+    issuer_id = item.get("issuerId")
+    if not (isinstance(issuer_id, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", issuer_id)):
+        raise Blocked("issuerId invalide dans la fixture réconciliation.")
+    fictional_date = item.get("fictionalDate")
+    if not (isinstance(fictional_date, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", fictional_date)):
+        raise Blocked("fictionalDate invalide (YYYY-MM-DD requis).")
+    try:
+        date = dt.date.fromisoformat(fictional_date)
+        if date >= dt.date.today() - dt.timedelta(days=10):
+            raise Blocked("fictionalDate doit être antérieure à J-10 (le switch B revérifie les fichiers des 7 derniers jours chaque nuit).")
+    except ValueError:
+        raise Blocked("fictionalDate malformée.")
+    if not (isinstance(item.get("accountNumber"), str)
+            and re.fullmatch(r"[A-Za-z0-9-]{1,64}", item["accountNumber"])):
+        raise Blocked("accountNumber invalide dans la fixture réconciliation.")
     return item
 
 
@@ -384,16 +416,23 @@ class Runner:
                 "Parcours vérifié mais mode panne non désactivé de façon confirmée: cas non validé, arrêter la panne manuellement.")
 
     def run_case(self, key):
+        if key == "missing_reconciliation":
+            self.run_missing_reconciliation(reconciliation_config(self.config))
+            return
         item = fixture(self.config, key)
         # Les contrôles de préconditions ont lieu avant le premier POST de paiement.
         before, owner = self.account(item)
         amount = item["amountCents"]
         self.row.update(before=before, amountCents=amount)
         self.report.save()
+        if key == "bank_unavailable":
+            self.run_bank_unavailable(item, before)
+            return
         available = before["balanceCents"] - before["reservedBalanceCents"]
         if (key == "insufficient_funds") != (available < amount):
             raise Blocked("Solde disponible incompatible avec la fixture; aucun paiement créé.")
-        if key in ("accepted", "duplicate", "invalid_otp") and (not self.client_id or owner != self.client_id):
+        if key in ("accepted", "duplicate", "invalid_otp", "full_refund", "partial_refund") \
+                and (not self.client_id or owner != self.client_id):
             raise Blocked("La carte doit appartenir au porteur connecté; aucun paiement créé.")
         order = "CFL71-" + self.report.data["runId"] + "-" + key
         self.row["orderReference"] = order
@@ -449,6 +488,131 @@ class Runner:
             self.decision(result, "CAPTUREE", transaction_id=transaction_id)
             self.issuer_state(transaction_id, "CAPTUREE")
             self.balances(item, before, debit=amount)
+        if key in ("full_refund", "partial_refund"):
+            self._run_refund_after_capture(item, before, transaction_id, base, key)
+
+    def run_bank_unavailable(self, item, before):
+        """Cas 8 : active BANQUE_INDISPONIBLE, enchaîne ≤6 paiements avec la même carte.
+        Le circuit disjoncteur du switch renvoie 503 (fermé) puis 201 REFUSEE/BANQUE_INDISPONIBLE
+        (ouvert). Un refus dès le premier essai est valide. Désactivation en finally.
+        Exécuté en dernier (DEFERRED_LAST) : le circuit reste ouvert ~15 s.
+        """
+        self.activate_fault("BANQUE_INDISPONIBLE")
+        refused_id = None
+        try:
+            for attempt in range(1, 7):
+                order = "CFL71-" + self.report.data["runId"] + "-bank_unavailable-" + str(attempt)
+                self.row["orderReference_" + str(attempt)] = order
+                self.report.save()
+                body = {"merchantId": self.config["merchantId"], "orderReference": order,
+                        "amountCents": item["amountCents"], "currency": "MAD",
+                        "cardNumber": item["cardNumber"],
+                        "expiryMonth": item["expiryMonth"], "expiryYear": item["expiryYear"],
+                        "cvv": item["cvv"]}
+                status, response = self.transport.request(
+                    "gateway", "POST", "/api/transactions",
+                    self.tokens.get(None), body)
+                self.row["steps"].append({
+                    "check": "HTTP gateway POST tentative " + str(attempt),
+                    "expected": "503 (circuit fermé) ou 201 REFUSEE/BANQUE_INDISPONIBLE",
+                    "obtained": status,
+                })
+                self.report.save()
+                if status == 503:
+                    continue
+                require(status == 201,
+                        "HTTP " + str(status) + " inattendu (attendu 503 ou 201); parcours invalide.")
+                decision = public_decision(response)
+                require(
+                    decision.get("status") == "REFUSEE"
+                    and decision.get("refusalCode") == "BANQUE_INDISPONIBLE",
+                    "201 reçu mais décision inattendue; attendu REFUSEE/BANQUE_INDISPONIBLE.",
+                )
+                refused_id = decision.get("transactionId")
+                require(refused_id is not None,
+                        "transactionId absent de la réponse 201 REFUSEE; conserver l'orderReference.")
+                self.row["transactionId"] = refused_id
+                self.report.save()
+                break
+        finally:
+            self.deactivate_fault()
+        require(refused_id is not None,
+                "Aucun refus BANQUE_INDISPONIBLE en 6 tentatives; le circuit ne s'est pas ouvert.")
+        require(not self.fault_active,
+                "Parcours vérifié mais mode panne non désactivé de façon confirmée: cas non validé, arrêter la panne manuellement.")
+        # C ne connaît pas la transaction : rien n'est parti vers la banque
+        self.call("issuer", "GET", "/api/v1/authorizations/" + refused_id, 404,
+                  transaction_id=refused_id)
+        self.balances(item, before)
+
+    def _run_refund_after_capture(self, item, before, transaction_id, base, key):
+        is_full = (key == "full_refund")
+        refund_amount = item["amountCents"] if is_full else item["refundAmountCents"]
+        refund_id = str(uuid.uuid4())
+        self.row["refundId"] = refund_id
+        self.report.save()
+        result = self.call("gateway", "POST", base + "/refunds", 200, "merchant",
+                           {"refundId": refund_id, "amountCents": refund_amount})
+        expected_status = "REMBOURSEE" if is_full else "CAPTUREE"
+        self.decision(result, expected_status, transaction_id=transaction_id)
+        actual = public_decision(result)
+        self.check("refundedAmountCents", refund_amount, actual.get("refundedAmountCents"))
+        self.issuer_state(transaction_id, expected_status)
+        net_debit = item["amountCents"] - refund_amount   # 0 pour full, montant net pour partial
+        self.balances(item, before, debit=net_debit)
+        # Idempotence : rejouer le même refundId → même réponse, même solde (aucun second crédit)
+        replay = self.call("gateway", "POST", base + "/refunds", 200, "merchant",
+                           {"refundId": refund_id, "amountCents": refund_amount})
+        self.check("remboursement idempotent (même refundId, même réponse)", True, result == replay)
+        self.balances(item, before, debit=net_debit)
+
+    def run_missing_reconciliation(self, item):
+        issuer_id = item["issuerId"]
+        fictional_date = item["fictionalDate"]
+        # Vérifier l'absence de mouvement financier
+        before, _ = self.account(item)
+        # Déterminer le prochain numéro de séquence pour cette journée fictive
+        list_path = ("/api/v1/reconciliation/files?issuerId=" + quote(issuer_id, safe="")
+                     + "&settlementDate=" + fictional_date + "&size=100")
+        list_response = self.call("issuer", "GET", list_path, 200, "staff")
+        existing = list_response.get("content", []) if isinstance(list_response, dict) else []
+        max_seq = max((f.get("sequenceNumber", 0) for f in existing if isinstance(f, dict)), default=0)
+        next_seq = max_seq + 1
+        if next_seq > 999:
+            raise Blocked("Trop de fichiers pour cette journée fictive (> 999) : choisir une autre fictionalDate.")
+        # UUID générés à l'exécution (jamais dans la fixture)
+        fictional_tx_id = str(uuid.uuid4())
+        file_id = str(uuid.uuid4())
+        self.row["reconciliationFileId"] = file_id
+        self.row["fictionalTransactionId"] = fictional_tx_id  # UUID inventé, non sensible
+        self.report.save()
+        # CSV conforme au contrat: LF, pas de CR, BIN fictif, PAN masqué, lendemain 00:05 UTC
+        date_obj = dt.date.fromisoformat(fictional_date)
+        generated_at = (date_obj + dt.timedelta(days=1)).isoformat() + "T00:05:00Z"
+        seq_str = f"{next_seq:03d}"
+        csv_lines = [
+            "H;1.0;" + issuer_id + ";" + fictional_date + ";" + generated_at + ";" + file_id,
+            ("D;1;CAPTURE;" + fictional_tx_id + ";;A1B2C3;497010;497010******1234;M-TEST;WEB-TEST;"
+             "10000;MAD;CAPTUREE;" + fictional_date + "T10:00:00Z;" + fictional_date + "T10:00:05Z"),
+            "T;1;1;10000;0;0;10000",
+        ]
+        csv_content = "\n".join(csv_lines) + "\n"
+        filename = ("CARTATI_SETTLEMENT_" + issuer_id + "_"
+                    + fictional_date.replace("-", "") + "_" + seq_str + ".csv")
+        response = self.call("issuer", "POST", "/api/v1/reconciliation/files", 200, "staff",
+                             {"filename": filename, "csvContent": csv_content})
+        self.check("validationStatus VALID", "VALID",
+                   response.get("validationStatus") if isinstance(response, dict) else None)
+        self.check("processingStatus RECONCILED", "RECONCILED",
+                   response.get("processingStatus") if isinstance(response, dict) else None)
+        discrepancies = response.get("discrepancies", []) if isinstance(response, dict) else []
+        self.check("exactement un écart signalé", 1, len(discrepancies))
+        missing = [d for d in discrepancies
+                   if d.get("discrepancyType") == "MISSING_AT_ISSUER"
+                   and str(d.get("transactionId")) == fictional_tx_id]
+        self.check("MISSING_AT_ISSUER pour la transaction fictive", True, len(missing) == 1)
+        # Prouver qu'aucun solde n'a changé
+        self.balances(item, before)
 
     def execute(self):
         try:
@@ -463,7 +627,7 @@ class Runner:
             stopped = False
             for row in self.report.data["cases"]:
                 self.row = row
-                if row["id"] in BLOCKERS or stopped:
+                if row["id"] in BLOCKERS or row["id"] in DEFERRED_LAST or stopped:
                     continue
                 try:
                     self.run_case(row["id"])
@@ -474,6 +638,20 @@ class Runner:
                     row.update(result="ECHEC", reason=str(error) if isinstance(error, CheckFailed) else "Interruption opérateur.")
                     stopped = True
                 self.report.save()
+            # Exécuté en dernier : le circuit disjoncteur reste ouvert ~15 s après BANQUE_INDISPONIBLE.
+            if not stopped:
+                for row in self.report.data["cases"]:
+                    self.row = row
+                    if row["id"] not in DEFERRED_LAST or row["id"] in BLOCKERS:
+                        continue
+                    try:
+                        self.run_case(row["id"])
+                        row.update(result="REUSSI", reason="HTTP, états A/C et effets financiers vérifiés pendant cette exécution.")
+                    except Blocked as error:
+                        row.update(result="BLOQUE", reason=str(error))
+                    except (CheckFailed, KeyboardInterrupt) as error:
+                        row.update(result="ECHEC", reason=str(error) if isinstance(error, CheckFailed) else "Interruption opérateur.")
+                    self.report.save()
         finally:
             # Dernier recours au mieux: nouvelle tentative de désactivation si une panne reste marquée
             # active. Un arrêt brutal (kill, coupure) n'exécute pas ce bloc: la panne peut rester active.
@@ -494,7 +672,10 @@ def main(argv=None):
             for key, _, _ in CASES:
                 if key not in BLOCKERS:
                     try:
-                        fixture(config, key)
+                        if key == "missing_reconciliation":
+                            reconciliation_config(config)
+                        else:
+                            fixture(config, key)
                         print(key + ": fixture déclarée complète (état serveur non vérifié)")
                     except Blocked as error:
                         print(key + ": BLOQUE — " + str(error))
