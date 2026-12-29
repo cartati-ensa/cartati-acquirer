@@ -38,7 +38,7 @@ spec:
               containerPort: 8082
           env:
             - name: JAVA_TOOL_OPTIONS
-              value: "-XX:MaxRAMPercentage=65"
+              value: "-XX:MaxRAMPercentage=50"
             - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
               value: "true"
             - name: EUREKA_URL
@@ -46,6 +46,8 @@ spec:
             # Les autres services joignent le pod par son IP : le nom d'un pod n'est pas résolu par le DNS
             - name: EUREKA_INSTANCE_PREFER_IP_ADDRESS
               value: "true"
+            - name: ZIPKIN_ENDPOINT
+              value: http://zipkin:9411/api/v2/spans
             - name: DB_URL
               value: jdbc:postgresql://postgres:5432/cartati_merchant
             - name: DB_USERNAME
@@ -79,7 +81,7 @@ spec:
               cpu: 50m
               memory: 256Mi
             limits:
-              memory: 512Mi
+              memory: 768Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

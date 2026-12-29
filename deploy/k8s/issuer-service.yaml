@@ -38,13 +38,20 @@ spec:
               containerPort: 8085
           env:
             - name: JAVA_TOOL_OPTIONS
-              value: "-XX:MaxRAMPercentage=65"
+              value: "-XX:MaxRAMPercentage=50"
             - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
               value: "true"
             - name: EUREKA_URL
               value: http://discovery-service:8761/eureka
             # Les autres services joignent le pod par son IP : le nom d'un pod n'est pas résolu par le DNS
             - name: EUREKA_INSTANCE_PREFER_IP_ADDRESS
+              value: "true"
+            - name: ZIPKIN_ENDPOINT
+              value: http://zipkin:9411/api/v2/spans
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: kafka:19092
+            # CFL-62 : lecture automatique des fichiers de compensation
+            - name: RECONCILIATION_KAFKA_ENABLED
               value: "true"
             - name: DB_URL
               value: jdbc:postgresql://postgres:5432/cartati_issuer
@@ -99,7 +106,7 @@ spec:
               cpu: 50m
               memory: 256Mi
             limits:
-              memory: 512Mi
+              memory: 768Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

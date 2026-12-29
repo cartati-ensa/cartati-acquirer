@@ -1,7 +1,7 @@
 # CFL-31 : CARTATI sur k3s
 
 Un Deployment et un Service par microservice, avec sondes de démarrage, de vie et de disponibilité, plus
-PostgreSQL (StatefulSet). Jenkins peut y déployer chaque build de `main`.
+PostgreSQL et Kafka (StatefulSet) et Zipkin. Jenkins peut y déployer chaque build de `main`.
 
 > **État : préparé, pas encore mis en service.** Les manifests sont validés contre les schémas Kubernetes
 > 1.31, mais aucun pod n'a encore tourné. Docker Compose reste l'environnement de référence.
@@ -9,20 +9,23 @@ PostgreSQL (StatefulSet). Jenkins peut y déployer chaque build de `main`.
 | Fichier | Rôle |
 |---|---|
 | `kustomization.yaml` | liste des ressources, namespace `cartati` |
-| `*-service.yaml`, `merchant-front.yaml` | Deployment + Service + sondes |
-| `postgres.yaml` | base, volume, création des 4 bases et utilisateurs |
+| `*-service.yaml`, `*-front.yaml`, `zipkin.yaml` | Deployment + Service + sondes |
+| `kafka.yaml` | Kafka, son volume et la création des topics |
+| `postgres.yaml` | base, volume, création des 5 bases et utilisateurs |
 | `jenkins-rbac.yaml` | compte Jenkins limité au changement d'image |
 | `deploy-k8s.sh` | déploiement par équipe, retour arrière si un pod n'est pas prêt |
 | `k3s-config.yaml`, `k3s-firewall.conf` | réglages de k3s propres à notre VM |
-| `secrets.env.example` | liste des secrets (le vrai fichier reste sur la VM) |
+| `secrets.env.example`, `make-secrets.sh` | liste des secrets, et leur reprise depuis Compose (le vrai fichier reste sur la VM) |
+| `copy-data.sh` | copie des données de Compose |
 
 ## Avant de commencer
 
 - **Mémoire.** k3s et une deuxième copie des services demandent environ 4 Go en plus de Compose. Pendant
   l'essai : aucun build en cours, et 1 seul exécuteur Jenkins. Vérifier `free -h` (au moins 5 Go
-  « available ») et ne pas garder les deux environnements allumés.
+  « available ») et ne pas garder les deux environnements allumés. Mesuré le 29/12 : 6,2 Go disponibles sans build.
+- **Disque.** k3s garde ses propres images, en plus de celles de Docker : prévoir 10 Go libres.
 - **Quand.** Pas la veille de la soutenance. Prévenir l'équipe : la VM est partagée.
-- Les ports 30080 et 30091 n'écoutent que sur `127.0.0.1`. Ne pas ouvrir 6443 dans les règles réseau d'OCI.
+- Les ports 30080, 30091 et 30092 n'écoutent que sur `127.0.0.1`. Ne pas ouvrir 6443 dans les règles réseau d'OCI.
 
 ## 1. Installer k3s
 
@@ -42,14 +45,15 @@ Tant que k3s tourne, ne pas lancer `netfilter-persistent save` : cela figerait s
 ## 2. Secrets et déploiement
 
 ```bash
-cp secrets.env.example secrets.env && chmod 600 secrets.env   # remplir avec les valeurs de /opt/cartati/.env
+sudo bash make-secrets.sh /root/secrets.env           # repris des conteneurs Compose, rien n'est affiché
 sudo k3s kubectl create namespace cartati
-sudo k3s kubectl -n cartati create secret generic cartati-secrets --from-env-file=secrets.env
+sudo k3s kubectl -n cartati create secret generic cartati-secrets --from-env-file=/root/secrets.env
+sudo rm /root/secrets.env
 read -rp 'Compte GitHub : ' GHU; read -rsp 'Token read:packages : ' GHT; echo
 sudo k3s kubectl -n cartati create secret docker-registry ghcr \
   --docker-server=ghcr.io --docker-username="$GHU" --docker-password="$GHT"; unset GHT
 sudo k3s kubectl apply -k .
-sudo k3s kubectl -n cartati get pods -w               # attendu : 8 pods Running, READY 1/1
+sudo k3s kubectl -n cartati get pods -w               # attendu : 12 pods Running en 1/1, kafka-topics Completed
 ```
 
 `kubectl apply -k .` remet les images sur `latest` : ensuite, laisser Jenkins changer les versions.
@@ -59,26 +63,23 @@ sudo k3s kubectl -n cartati get pods -w               # attendu : 8 pods Running
 Les bases k3s sont vides au départ. Pour garder les cartes et comptes de démonstration :
 
 ```bash
-K="sudo k3s kubectl -n cartati"
-$K scale deploy user-service merchant-service switch-service issuer-service --replicas=0
-for x in bankati_users:cardflow cartati_merchant:cartati_merchant cartati_switch:cartati_switch cartati_issuer:cartati_issuer; do
-  db=${x%%:*}; u=${x##*:}
-  docker exec cartati-postgres pg_dump -U "$u" --clean --if-exists --no-owner "$db" \
-    | $K exec -i postgres-0 -- psql -q -v ON_ERROR_STOP=1 -U postgres -d "$db" -c "SET ROLE $u" -f -
-done
-$K scale deploy user-service merchant-service switch-service issuer-service --replicas=1
+sudo bash copy-data.sh
 ```
+
+Compose est lu, jamais modifié. Relancer le script remplace les données de k3s par celles de Compose.
 
 ## 4. Vérifier, puis basculer Nginx
 
 ```bash
 curl -s http://127.0.0.1:30080/actuator/health        # {"status":"UP"...}
-curl -sI http://127.0.0.1:30091/ | head -1            # HTTP/1.1 200 OK
+curl -sI http://127.0.0.1:30091/ | head -1            # boutique : HTTP/1.1 200 OK
+curl -sI http://127.0.0.1:30092/ | head -1            # banque : HTTP/1.1 200 OK
 ```
 
 Dans la configuration Nginx de la VM (la sauvegarder d'abord), remplacer `127.0.0.1:8080` par
-`127.0.0.1:30080` et `127.0.0.1:8091` par `127.0.0.1:30091`, puis `sudo nginx -t && sudo systemctl reload nginx`.
-**Retour arrière :** remettre la sauvegarde et recharger Nginx. Compose n'a pas été modifié.
+`127.0.0.1:30080`, `127.0.0.1:8091` par `127.0.0.1:30091` et `127.0.0.1:8092` par `127.0.0.1:30092`, puis `sudo nginx -t && sudo systemctl reload nginx`.
+**Retour arrière :** remettre la sauvegarde et recharger Nginx. Compose n'a pas été modifié. Les paiements faits sur k3s
+n'y sont pas recopiés, et Prometheus (Compose) ne lit pas les services de k3s.
 
 ## 5. Déploiement par Jenkins
 

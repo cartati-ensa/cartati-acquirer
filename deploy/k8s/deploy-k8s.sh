@@ -12,8 +12,8 @@ ATTENTE="${ATTENTE:-360s}"
 
 case "$EQUIPE" in
   acquirer) SERVICES="discovery-service gateway-service user-service merchant-service merchant-front" ;;
-  switch)   SERVICES="switch-service" ;;
-  issuer)   SERVICES="issuer-service" ;;
+  switch)   SERVICES="switch-service token-service" ;;
+  issuer)   SERVICES="issuer-service cardholder-front" ;;
   *) echo "Équipe inconnue : $EQUIPE" >&2; exit 2 ;;
 esac
 [[ "$TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$ ]] || { echo "Tag invalide : $TAG" >&2; exit 2; }
