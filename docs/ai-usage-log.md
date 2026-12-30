@@ -479,6 +479,273 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 ---
 
+### Entrée 3 — Format du fichier de compensation (CFL-24)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Salma Bellaouhammou | 2026-12-15 | CFL-24 | Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> Définir avec la banque le format du fichier qui liste les captures et remboursements de la journée, et expliquer les choix.
+
+**Proposition de l'IA**
+
+> - Un fichier CSV par banque et par jour, avec trois types de lignes : en-tête, mouvements, totaux de contrôle.
+> - Montants en centimes, dates en UTC, numéro de carte masqué, et un exemple complet.
+
+**Éléments conservés**
+
+> Le format CSV, envoyé par Kafka. J'ai discuté de ce format avec toute l'équipe avant de le retenir. Génération à 00:05 UTC pour la veille : à 23:00, la dernière heure serait perdue.
+
+**Éléments corrigés ou rejetés**
+
+> Deux champs précisés plus tard, pendant CFL-61 : le code d'autorisation peut être vide, et la date d'autorisation absente est remplacée par la date de réception.
+
+**Pourquoi ?**
+
+> Le switch peut ne jamais recevoir la réponse de la banque. Le mouvement doit quand même figurer dans le fichier.
+
+**Résultat final**
+
+> PR #5 du switch mergée : `contracts/settlement-file-format.md` et un fichier d'exemple. Format utilisé par CFL-61.
+
+---
+
+### Entrée 4 — Journal des transactions (CFL-39)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Salma Bellaouhammou | 2026-12-16 | CFL-39 | Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> Enregistrer chaque paiement qui passe par le switch, avec le `transactionId` partagé : la demande reçue, la banque choisie et sa réponse.
+
+**Proposition de l'IA**
+
+> - Une table `transaction_journal` avec un `transactionId` unique : la demande est enregistrée avant l'appel à la banque, puis la réponse.
+> - Une classe `PanMasker` qui ne garde que les 6 premiers et les 4 derniers chiffres de la carte.
+
+**Éléments conservés**
+
+> L'ensemble. Le CVV et l'OTP ne sont jamais enregistrés. Un statut inconnu devient `EN_ATTENTE`, jamais `AUTORISEE`.
+
+**Éléments corrigés ou rejetés**
+
+> `toUpperCase()` remplacé par `toUpperCase(Locale.ROOT)` pour lire le statut de la banque, après une alerte de sécurité.
+
+**Pourquoi ?**
+
+> Sans `Locale.ROOT`, le résultat dépend de la langue de la machine : en turc, `i` devient `İ` et le statut n'est plus reconnu.
+
+**Résultat final**
+
+> Code et tests intégrés au switch, correctif mergé (PR #19). Le journal sert ensuite à l'idempotence, à la compensation et à l'anti-fraude.
+
+---
+
+### Entrée 5 — Kafka sur l'environnement commun (CFL-30)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Salma Bellaouhammou | 2026-12-22 | CFL-30 | Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> Mettre en place Kafka sur la VM commune, pour échanger des messages entre le switch et la banque, et expliquer les choix.
+
+**Proposition de l'IA**
+
+> - Kafka 3.9.1 en mode KRaft, sans Zookeeper, avec un fichier Compose pour le PC et un autre pour la VM.
+> - Deux topics créés par un script : `cartati.settlement` (30 jours) et `cartati.notifications` (7 jours), documentés dans `contracts/kafka-topics.md`.
+
+**Éléments conservés**
+
+> L'ensemble. Kafka n'a aucun port public sur la VM : les services l'atteignent par le réseau Docker.
+
+**Éléments corrigés ou rejetés**
+
+> Aucun.
+
+**Pourquoi ?**
+
+> N/A
+
+**Résultat final**
+
+> PR #26 du switch mergée. Kafka installé sur la VM avec l'aide de Claude Code. J'ai lancé les essais moi-même, puis comparé les résultats avec l'objectif du ticket, avec l'aide de Claude Code.
+
+---
+
+### Entrée 6 — Fichier de compensation du soir (CFL-61)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Salma Bellaouhammou | 2026-12-22 | CFL-61 | Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> Générer chaque soir le fichier des captures et remboursements, au format défini dans CFL-24, et l'envoyer à la banque par Kafka.
+
+**Proposition de l'IA**
+
+> - Une table `settlement_movement` : une ligne par capture ou remboursement accepté, une seule fois même si la demande est renvoyée.
+> - Une tâche à 00:05 UTC qui écrit le fichier de la veille et l'envoie, avec un lancement manuel pour la démonstration.
+
+**Éléments conservés**
+
+> Le découpage en deux PR (enregistrer les mouvements, puis créer le fichier) et l'enregistrement du statut et du mouvement dans la même transaction.
+
+**Éléments corrigés ou rejetés**
+
+> - Après la relecture de Bahae : les 6 journées précédentes sont revérifiées chaque nuit, et un mouvement tardif donne un nouveau fichier complet (`_002`).
+> - Champs vides précisés : date absente remplacée par la date de réception, code d'autorisation absent signalé dans les logs.
+
+**Pourquoi ?**
+
+> Une capture relancée après minuit n'aurait jamais été envoyée à la banque.
+
+**Résultat final**
+
+> PR #27 et #28 du switch mergées. Sur la VM, le 23/12 : envoi automatique à 00:05 UTC, puis envoi manuel d'un fichier avec une capture de 700 MAD. Le fichier `_002` est vérifié par les tests et en local, pas sur la VM. J'ai lancé les essais moi-même, puis comparé les résultats avec l'objectif du ticket, avec l'aide de Claude Code.
+
+---
+
+### Entrée 7 — Circuit breaker vers la banque (CFL-42)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Salma Bellaouhammou | 2026-12-23 | CFL-42 | Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> Refuser immédiatement les paiements quand la banque est en panne, avec Resilience4j, et expliquer le fonctionnement.
+
+**Proposition de l'IA**
+
+> - Un disjoncteur par banque : 3 pannes sur 5 appels l'ouvrent, un paiement d'essai part après 15 s.
+> - Circuit ouvert : `REFUSEE` / `BANQUE_INDISPONIBLE`, sans annulation, car rien n'est parti vers la banque.
+
+**Éléments conservés**
+
+> Seule l'autorisation passe par le disjoncteur. Une annulation doit toujours partir, sinon l'argent du client resterait réservé.
+
+**Éléments corrigés ou rejetés**
+
+> - Défaut trouvé pendant l'essai dans le code existant : banque absente d'Eureka, le switch répondait 400. Il répond maintenant 503, et cela compte comme une panne.
+> - Un test du timeout (CFL-41) a échoué une fois dans Jenkins : son délai est passé de 1 ms à 100 ms.
+
+**Pourquoi ?**
+
+> Une banque absente est une panne, pas une demande invalide. Pour le test, le délai était sans doute trop court pour une VM occupée (cause probable, non reproduite).
+
+**Résultat final**
+
+> PR #32 du switch mergée. 121 tests et 16 tests de contrat réussis. Essai sur la VM le 23/12 avec le mode panne : ouverture du circuit, refus immédiat, puis retour à la normale. J'ai lancé les essais moi-même, puis comparé les résultats avec l'objectif du ticket, avec l'aide de Claude Code.
+
+---
+
+### Entrée 8 — Traçage distribué avec Zipkin (CFL-63)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Salma Bellaouhammou | 2026-12-24 | CFL-63 | Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> Suivre un paiement de bout en bout, de la Gateway à la banque, avec la durée de chaque étape.
+
+**Proposition de l'IA**
+
+> - Zipkin et Micrometer dans les services des trois équipes, avec le `transactionId` comme critère de recherche.
+> - 100 % des requêtes tracées, sauf les sondes de santé et les appels à Eureka.
+
+**Éléments conservés**
+
+> Zipkin, déjà prévu sur l'environnement commun, accessible seulement depuis la VM. Aucun numéro de carte, CVV ou OTP dans les traces.
+
+**Éléments corrigés ou rejetés**
+
+> La trace s'arrêtait au switch : l'appel à la banque part sur un autre thread. Le contexte y est maintenant recopié.
+
+**Pourquoi ?**
+
+> Sans cette correction, l'appel à la banque ouvrait une nouvelle trace, séparée du paiement.
+
+**Résultat final**
+
+> Switch PR #33, acquirer PR #49 et issuer PR #32 mergées. Sur la VM, le 25/12 : une trace de 4 services en 73,8 ms. Le paiement était refusé (carte de test inconnue), mais le parcours est complet. J'ai lancé les essais moi-même, puis comparé les résultats avec l'objectif du ticket, avec l'aide de Claude Code.
+
+---
+
+### Entrée 9 — Règles anti-fraude simples (CFL-44)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Salma Bellaouhammou | 2026-12-25 | CFL-44 | Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> - Explique moi : où placer le contrôle, quelles règles, quels seuils.
+> - Aide moi à coder les trois règles (fréquence, montant, pays) et leurs tests.
+
+**Proposition de l'IA**
+
+> - Refus au-delà de 10 paiements en 60 s par carte, de 20 000 MAD, ou pour un pays autre que `MA`.
+> - Contrôle après le journal et avant la banque : un doublon garde sa réponse et ne compte pas deux fois.
+
+**Éléments conservés**
+
+> Les trois règles et les seuils proposés, que j'ai validés avant le code. Les logs indiquent la règle déclenchée, car la banque utilise le même code pour un CVV faux.
+
+**Éléments corrigés ou rejetés**
+
+> Au premier passage, les tests du circuit breaker échouaient : ils font plus de 10 paiements par minute avec la même carte. Seuil relevé dans ce test seulement.
+
+**Pourquoi ?**
+
+> La règle fonctionnait comme prévu, c'est le test qui ne représentait pas un client normal.
+
+**Résultat final**
+
+> PR #34 du switch mergée, commit et push faits par moi. 134 tests et 16 tests de contrat réussis, essai en local avec PostgreSQL et une fausse banque. Limite connue : deux cartes avec le même numéro masqué sont comptées ensemble.
+
+---
+
+### Entrée 10 — Tokenisation et cryptogramme à usage unique (CFL-45)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Salma Bellaouhammou | 2026-12-25 | CFL-45 | Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> - comment se fait l'échange du token contre le vrai numéro de carte, et le refus d'un paiement mobile rejoué.
+
+**Proposition de l'IA**
+
+> - `token-service` : token aléatoire, numéro de carte chiffré en base (AES-256-GCM), cryptogramme valable une fois pendant 2 minutes.
+> - Le switch échange le QR contre la carte, puis le paiement suit le chemin normal. Un rejeu s'explique : par qui et quand.
+
+**Éléments conservés**
+
+> Le contrôle et l'utilisation du cryptogramme en une seule requête SQL : deux paiements simultanés ne peuvent pas passer tous les deux.
+
+**Éléments corrigés ou rejetés**
+
+> L'IA proposait de demander le token à l'émission de la carte. L'équipe l'a changé dans CFL-55 : il est demandé quand le client recopie sa carte dans l'application.
+
+**Pourquoi ?**
+
+> La banque ne garde pas le numéro complet : les cartes déjà émises n'auraient pas pu être ajoutées au téléphone.
+
+**Résultat final**
+
+> PR #35 du switch mergée, commit et push faits par moi. 145 tests et 16 tests de contrat réussis. En local, 5 paiements simultanés avec le même QR : un seul accepté. Utilisé ensuite par le terminal (CFL-37) et l'application porteur (CFL-55).
+
+---
+
 ## Équipe Issuer
 
 ### Entrée 1 — Espace Agence de la banque (CFL-72)
