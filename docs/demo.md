@@ -90,7 +90,7 @@ le saisit dans la boutique, et l'émetteur autorise ou refuse. Tout le parcours 
 
 ## CFL-71 — scénarios d'intégration
 
-État au 20 décembre 2026 : **préparation uniquement; aucune exécution CFL-71 sur la VM prouvée par cette section**. Le guide Sprint 1 ci-dessus est conservé. La [matrice des treize scénarios](cfl71-scenarios.md) précise les préconditions, HTTP/statuts/codes, preuves, dépendances et remise en état.
+**Les treize scénarios sont réussis sur la VM le 30 décembre 2026 : voir « Résultats ».** Le guide Sprint 1 ci-dessus est conservé. La [matrice des treize scénarios](cfl71-scenarios.md) précise les préconditions, HTTP/statuts/codes, preuves, dépendances et remise en état.
 
 Re-vérification du **22 décembre 2026** (routes publiées sur `main`, pas les images déployées) : les endpoints des huit cas exécutables sont inchangés ; la chaîne aval des cas bloqués existe désormais (C reversal/refunds CFL-49/CFL-50, relais B cancel/refunds CFL-69), mais les maillons manquants restent chez leurs responsables (acquéreur A : CFL-58 ; switch B : CFL-41 ; B/C : CFL-61/CFL-62). Détail dans la [matrice](cfl71-scenarios.md#re-vérification-des-interfaces--22-décembre-2026).
 
@@ -98,7 +98,7 @@ Re-vérification du **23 décembre 2026** : le cas **timeout/annulation automati
 
 Mise à jour du **25 décembre 2026** : l'entrée commerçant des remboursements est écrite côté acquéreur A (CFL-58, `POST /api/transactions/{id}/refunds`), mais ni fusionnée ni déployée à cette date. Les cas `full_refund` et `partial_refund` restent à ajouter au runner. Détail dans la [matrice](cfl71-scenarios.md#mise-à-jour-cfl-58--25-décembre-2026).
 
-Re-vérification du **28 décembre 2026** : CFL-58 (acquéreur A) et CFL-62 (émetteur C) fusionnés sur `main`. **`full_refund`, `partial_refund`, `missing_reconciliation` et `bank_unavailable` désormais exécutables.** Les treize cas sont préparés sous réserve des fixtures et des créneaux coordonnés. Voir [matrice](cfl71-scenarios.md#re-vérification--28-décembre-2026). **Dix scénarios réussis sur la VM le 28/12 : voir « Résultats ».** **Risque CFL-75 (anti-fraude)** : 20 points par refus récent par carte, refus automatique à 100 points — prévoir des cartes dédiées aux remboursements et espacer les relances.
+Re-vérification du **28 décembre 2026** : CFL-58 (acquéreur A) et CFL-62 (émetteur C) fusionnés sur `main`. **`full_refund`, `partial_refund`, `missing_reconciliation` et `bank_unavailable` désormais exécutables.** Les treize cas sont préparés sous réserve des fixtures et des créneaux coordonnés. Voir [matrice](cfl71-scenarios.md#re-vérification--28-décembre-2026). **Treize scénarios réussis sur la VM le 30/12 : voir « Résultats ».** **Risque CFL-75 (anti-fraude)** : 20 points par refus récent par carte, refus automatique à 100 points — prévoir des cartes dédiées aux remboursements et espacer les relances.
 
 Le runner `deploy/cfl71.py` utilise Python 3 standard et les outils curl/Docker déjà employés par les scripts de démonstration. Par défaut et en `--check-config`, il ne déclenche aucune panne, ne change aucune configuration et ne provisionne pas de données. Le mode explicite `--execute` crée/capture des paiements de test. **Deux cas activent une panne globale sur le switch** (`timeout_reversal` et `bank_unavailable`), uniquement si `faultModeSlotConfirmed: true` et une identité `staff` **ADMIN** sont fournies. `timeout_reversal` active `BANQUE_LENTE` le temps d'un seul paiement. `bank_unavailable` active `BANQUE_INDISPONIBLE` et enchaîne jusqu'à 6 paiements jusqu'au premier refus ; le circuit disjoncteur reste ouvert environ 15 s après la désactivation, ce cas est donc exécuté en dernier. Dans les deux cas, le runner désactive la panne **au mieux** et confirme le retour à `mode=null` (toute désactivation non confirmée est signalée, jamais présentée comme garantie). Leur exécution sur l'environnement commun exige un créneau coordonné et des fixtures réservées.
 
@@ -162,31 +162,32 @@ Les cas `timeout_reversal` (cas 9) et `bank_unavailable` (cas 8) activent une **
 | 1 | Un écart, une interruption ou une erreur de préparation/transport empêche la validation |
 | 2 | Aucun échec constaté, mais au moins un scénario bloqué ou non exécuté |
 
-### Résultats et dépendances restantes
+### Résultats
 
-**Exécution du 28 décembre 2026 à 19 h 54 UTC, sur la VM commune : 10 réussis, 3 à faire, aucun échec** (exécution `ad6703456b34`).
+**Exécution du 30 décembre 2026 vers 11 h 45 UTC, sur la VM commune : 13 scénarios réussis sur 13** (exécution `a31b4fa2531e`, code de sortie 0).
 
 | Scénario | Obtenu sur la VM |
 |---|---|
 | Paiement accepté | REUSSI |
 | Solde insuffisant | REUSSI |
 | Carte bloquée | REUSSI |
-| Carte expirée | À faire : la carte virtuelle de test n'avait pas encore expiré (2 h) |
+| Carte expirée | REUSSI |
 | Plafond dépassé | REUSSI |
 | OTP invalide | REUSSI |
 | Suspicion de fraude | REUSSI |
-| Banque indisponible | À faire : panne globale, créneau à convenir |
-| Timeout puis annulation automatique | À faire : panne globale, créneau à convenir |
+| Banque indisponible | REUSSI |
+| Timeout puis annulation automatique | REUSSI |
 | Même demande envoyée deux fois | REUSSI |
 | Remboursement total | REUSSI |
 | Remboursement partiel | REUSSI |
 | Transaction manquante en réconciliation | REUSSI |
 
-- **Versions :** `main` de l'acquéreur `7c91f15`, du switch `489846d` et de l'émetteur `b8f5892`.
+- **Versions :** `main` de l'acquéreur `ddf320c`, du switch `489846d` et de l'émetteur `d009400`.
 - **Données :** comptes, cartes et commerçant réservés à CFL-71 ; aucune donnée de démonstration modifiée.
-- **Anomalie trouvée à la première exécution :** `GET /api/v1/reconciliation/files` répond HTTP 500 quand `settlementDate` est fourni (CFL-62). Le runner n'utilise plus ce filtre ; la correction côté émetteur reste à faire.
-- **Reste à faire :** les trois scénarios ci-dessus, pendant la vérification finale. CFL-71 n'est pas validé avant.
+- **Carte expirée :** carte virtuelle CFL-53 réellement expirée, 2 heures après sa création.
+- **Pannes :** les deux modes panne ont été désactivés et contrôlés par le runner à la fin de chaque scénario.
+- **Anomalie trouvée le 28 décembre :** `GET /api/v1/reconciliation/files` répondait HTTP 500 quand `settlementDate` était fourni. Corrigé côté émetteur (CFL-62). Le runner filtre lui-même la date et n'en dépend plus.
 
 Le runner ne simule pas de réussite et n'appelle pas directement B ou C pour masquer une route manquante.
 
-Après une vraie exécution, reporter ici: date UTC, versions/images déployées vérifiées, références des résultats relus, résultats des treize cas, anomalies et actions correctives, puis contrôle des soldes/réservations résiduels. Ne déclarer CFL-71 validé qu'après la couverture complète et la revue requise.
+Après chaque nouvelle exécution, mettre à jour ici: date UTC, versions/images déployées vérifiées, références des résultats relus, résultats des treize cas, anomalies et actions correctives, puis contrôle des soldes/réservations résiduels.
