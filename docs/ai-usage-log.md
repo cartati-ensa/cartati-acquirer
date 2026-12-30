@@ -607,6 +607,7 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 > - L'IA avait d'abord conclu que « banque indisponible » ne respectait pas le cahier : le refus arrive en fait à l'ouverture du circuit breaker.
 > - Le code avait été commencé sur une ancienne branche, et une explication inventée sur les horaires de nuit a été retirée de la documentation.
 > - Le scénario de carte expirée était impossible à préparer : il utilise maintenant une carte virtuelle expirée (CFL-53).
+> - Sur la VM, la réconciliation échouait avec une erreur 500. L'IA a d'abord donné une mauvaise cause : les logs ont montré la vraie, le filtre de date côté émetteur.
 
 **Pourquoi ?**
 
@@ -614,7 +615,7 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 **Résultat final**
 
-> 13 scénarios préparés, 48 tests hors ligne réussis. Exécution sur la VM à faire.
+> 13 scénarios réussis sur 13 sur la VM le 30/12, 50 tests hors ligne réussis.
 
 ---
 
@@ -712,3 +713,241 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 **Résultat final**
 
 > 66 tests de l'application réussis, Jenkins réussi, déployé le 29/12. Essayé sur un téléphone Android avec l'application mobile (CFL-56) : QR lu par le terminal, paiement de 20 MAD accepté.
+
+---
+
+### Entrée 7 — Statuts, transitions et codes de refus communs (CFL-23)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Safia Derraoui | 2026-12-14 | CFL-23 | Claude Code (Anthropic) et ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> Comparer le cahier des charges et les deux contrats (A→B et B→C), puis préparer le fichier commun des statuts et des codes de refus. ChatGPT a servi à vérifier les critères du ticket et à relire les propositions de Claude Code.
+
+**Proposition de l'IA**
+
+> Des tableaux pour les six statuts, les transitions et les sept codes de refus, avec une note sur les états terminaux.
+
+**Éléments conservés**
+
+> Les trois tableaux, la transition manquante depuis EN_ATTENTE, et la différence entre un refus métier et une erreur technique.
+
+**Éléments corrigés ou rejetés**
+
+> - La première proposition détaillait aussi l'OTP et les délais : retiré, car c'est déjà dans les contrats.
+> - La transition CAPTUREE → CAPTUREE a été retirée : un remboursement partiel ne change pas le statut.
+> - EN_ATTENTE couvre maintenant aussi le cas où aucune réponse ne revient.
+> - Pour ANNULEE, seule une réservation qui existe vraiment est libérée.
+
+**Pourquoi ?**
+
+> Les trois équipes utilisent ce fichier : il doit dire la même chose que les contrats, sans les recopier.
+
+**Résultat final**
+
+> Six statuts, six transitions et sept codes documentés dans `contracts/statuses-and-codes.md`. PR n° 5 du dépôt issuer fusionnée le 14/12. Le motif de refus en cas d'annulation volontaire y est noté « à confirmer » par les équipes.
+
+---
+
+### Entrée 8 — Lancement du socle en local (CFL-20)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Safia Derraoui | 2026-12-15 | CFL-20 | Claude Code (Anthropic) et ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> Permettre à un développeur de lancer le socle en suivant seulement le README. ChatGPT a servi à comparer le ticket, le code et les résultats obtenus ; Claude Code a proposé un plan, puis fait la correction après accord.
+
+**Proposition de l'IA**
+
+> Utiliser le même nom d'utilisateur PostgreSQL par défaut dans Docker Compose et dans l'application, et écrire un guide de lancement.
+
+**Éléments conservés**
+
+> La correction d'une ligne (`cardflow` au lieu de `bankati`) et le guide : prérequis, variables, ordre de lancement, vérifications et dépannage.
+
+**Éléments corrigés ou rejetés**
+
+> - Le guide précise que les tests utilisent H2, et non PostgreSQL : des tests verts ne prouvent pas que la connexion à PostgreSQL marche.
+> - Ajout d'une vérification de la version de Java réellement utilisée par Maven.
+> - Un terminal séparé par service, et des commandes sans commentaire, car ils gênaient le copier-coller sur Mac.
+> - Une commande de dépannage a été retirée : elle supposait que l'utilisateur PostgreSQL en cause existait déjà.
+
+**Pourquoi ?**
+
+> Avec deux noms différents par défaut, la connexion pouvait échouer sur une base neuve. Le fichier d'exemple cachait le problème, car il donnait déjà le bon nom.
+
+**Résultat final**
+
+> Procédure essayée sur mon Mac : connexion à PostgreSQL 16, services visibles dans Eureka et contrôles de santé UP. PR n° 14 du dépôt acquirer fusionnée le 16/12.
+
+---
+
+### Entrée 9 — Validation OTP des paiements en ligne (CFL-48)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Safia Derraoui | 2026-12-18 | CFL-48 | Claude Code (Anthropic) et ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> Corriger les défauts trouvés en relisant le parcours OTP dans les trois services, puis relancer les tests. Les propositions de Claude Code ont été vérifiées avec ChatGPT.
+
+**Proposition de l'IA**
+
+> Protection des décisions finales contre les réponses tardives, erreurs HTTP claires et messages d'erreur sans donnée sensible.
+
+**Éléments conservés**
+
+> Une réponse « en attente » arrivée en retard ne remplace plus une décision finale, et un conflit ne renvoie pas l'OTP une deuxième fois.
+
+**Éléments corrigés ou rejetés**
+
+> - Une valeur mal saisie pouvait être recopiée dans les logs : seuls les noms des champs sont maintenant enregistrés.
+> - Le premier test de confidentialité utilisait un niveau de log différent de la production : ramené au niveau réel.
+> - Trois tests de contrat du switch échouaient, car leur base n'avait pas suivi le nouveau code : elle a été complétée sans affaiblir les contrôles.
+
+**Pourquoi ?**
+
+> Un OTP, un CVV ou un numéro de carte ne doit jamais apparaître dans un log, même quand la saisie est fausse.
+
+**Résultat final**
+
+> 103 tests et 10 contrats réussis côté émetteur, 77 tests côté commerçant. PR fusionnées dans les trois dépôts.
+
+---
+
+### Entrée 10 — Tests de contrat entre les trois services (CFL-25)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Safia Derraoui | 2026-12-19 | CFL-25 | Claude Code (Anthropic) et ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> Vérifier que les messages échangés entre A, B et C respectent le contrat commun, puis lancer cette vérification dans Jenkins. Les propositions de Claude Code ont été vérifiées avec ChatGPT.
+
+**Proposition de l'IA**
+
+> Tests qui utilisent les vrais clients HTTP du projet face à des réponses générées par le service d'en face, puis une étape Jenkins C → B → A identique dans les trois dépôts.
+
+**Éléments conservés**
+
+> Les tests, le script commun aux trois dépôts et le blocage avant la création des images en cas d'erreur.
+
+**Éléments corrigés ou rejetés**
+
+> - Les réponses simulées dépendaient de l'ordre des tests à cause des préfixes 01, 02, 03 : les fichiers ont été renommés.
+> - La première version du script s'arrêtait sur Mac tout en affichant un succès : corrigée puis relancée.
+> - Le script acceptait des chemins contenant « .. » : ils sont maintenant refusés avant toute modification.
+
+**Pourquoi ?**
+
+> Un test vert ne sert à rien s'il ne peut pas échouer. Des erreurs ont été introduites exprès pour vérifier que les tests deviennent bien rouges.
+
+**Résultat final**
+
+> Vérification C → B → A intégrée aux trois dépôts.
+
+---
+
+### Entrée 11 — Capture et remboursement côté émetteur (CFL-50)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Safia Derraoui | 2026-12-20 | CFL-50 | Claude Code (Anthropic) et ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> Implémenter la capture et le remboursement côté banque selon le contrat B → C, après un plan relu. Les propositions de Claude Code ont été vérifiées avec ChatGPT.
+
+**Proposition de l'IA**
+
+> Garder la décision d'autorisation d'origine et calculer l'état actuel (capturée, remboursée) à partir des montants.
+
+**Éléments conservés**
+
+> Cette séparation, la réponse d'origine renvoyée quand une demande est répétée, et la nouvelle table des opérations.
+
+**Éléments corrigés ou rejetés**
+
+> - Le total remboursé était contrôlé avant le verrou du compte : il est maintenant relu après le verrou.
+> - Deux tests contenaient des erreurs (opération oubliée dans un comptage, date recalculée à chaque répétition) : corrigés.
+> - Les traces ajoutées pour le diagnostic ont été retirées.
+
+**Pourquoi ?**
+
+> Deux remboursements envoyés en même temps auraient pu dépasser le montant capturé.
+
+**Résultat final**
+
+> 151 tests et 17 contrats réussis, dont des tests de concurrence sur PostgreSQL. Remboursement total et partiel réussis sur la VM (CFL-71).
+
+---
+
+### Entrée 12 — Carte virtuelle temporaire (CFL-53)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Safia Derraoui | 2026-12-21 | CFL-53 | Claude Code (Anthropic) et ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> Ajouter une carte virtuelle temporaire pour le porteur, puis relire le code pour chercher les défauts. Les propositions de Claude Code ont été vérifiées avec ChatGPT.
+
+**Proposition de l'IA**
+
+> Carte valable 2 heures, avec un montant maximum et un commerçant facultatif, débitée sur le compte du porteur.
+
+**Éléments conservés**
+
+> La durée de 2 heures, le montant maximum sur toute la vie de la carte et le remboursement possible après expiration.
+
+**Éléments corrigés ou rejetés**
+
+> - Quand la carte et l'OTP expiraient presque en même temps, le mauvais code de refus pouvait être renvoyé : corrigé, avec un test qui échouait avant.
+> - L'usage unique n'a pas été retenu : le ticket demandait un usage unique ou une durée de quelques heures.
+
+**Pourquoi ?**
+
+> Le client doit recevoir la vraie raison du refus : la première échéance dépassée.
+
+**Résultat final**
+
+> 35 tests ciblés réussis sur la version finale. Sur la VM, une carte réellement expirée est bien refusée avec CARTE_EXPIREE (CFL-71).
+
+---
+
+### Entrée 13 — Version mobile Ionic et Capacitor (CFL-56)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Safia Derraoui | 2026-12-29 | CFL-56 | Claude Code, Claude (Anthropic) et ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> Transformer l'application porteur Angular en application Android, sans dupliquer les écrans, puis la compiler et l'essayer sur un téléphone.
+
+**Proposition de l'IA**
+
+> Un build mobile séparé du build web, un projet Android avec Capacitor et un composant pour afficher le QR.
+
+**Éléments conservés**
+
+> Le build mobile, l'adresse de la Gateway propre au mobile et le jeton envoyé seulement à notre Gateway.
+
+**Éléments corrigés ou rejetés**
+
+> - Le premier QR contenait du JSON, que le terminal du commerçant ne sait pas lire. La correction préparée avec l'IA n'a pas été gardée : CFL-55 l'avait déjà faite et branchée.
+> - L'APK ne se compile pas avec Java 21, utilisé par le reste du projet : Java 17 est nécessaire, et le README l'explique.
+
+**Pourquoi ?**
+
+> Le format du QR doit être le même des deux côtés, et une application mobile n'est validée qu'après un essai sur un vrai téléphone.
+
+**Résultat final**
+
+> APK compilé et installé sur un téléphone Android le 29/12 : QR lu par le terminal, paiement de 20 MAD accepté.
