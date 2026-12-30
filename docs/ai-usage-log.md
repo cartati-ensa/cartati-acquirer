@@ -876,6 +876,240 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 ---
 
+### Entrée 13 — Contrat B→C Switch vers Émetteur (CFL-22)
+
+| Auteur         | Date | Ticket | Outil IA |
+|----------------|---|---|---|
+| Malika Izelgue | 2026-12-13 | CFL-22 | ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+> Rédiger le contrat d'API B→C entre le switch et l'émetteur en respectant le cahier des charges : montants en centimes, `transactionId` UUID transmis de bout en bout, PAN jamais journalisé, refus métier = HTTP 200, idempotence sur `transactionId` et `operationId`, et en s'alignant sur ce qui a été convenu avec l'équipe.
+
+**Proposition de l'IA**
+> Une spécification OpenAPI 3.0 avec les 6 routes (autorisation, soumission OTP, lecture d'état, reversal, capture, remboursement), les schémas de requête et de réponse, les règles partagées avec le contrat A→B et les exemples.
+
+**Éléments conservés**
+> L'ensemble de la structure OpenAPI, les règles communes alignées avec A→B (montants en centimes, dates UTC, données sensibles jamais journalisées), les codes de refus communs (CFL-23), le comportement reversal sur `transactionId` inconnu (200 `NOTHING_TO_REVERSE`).
+
+**Éléments corrigés ou rejetés**
+> Ajustements discutés avec l'équipe Switch avant validation : règles OTP (CFL-48) officialisées en version 1.1.0, délai reversal précisé à 6 s (vs 5 s pour l'autorisation).
+
+**Pourquoi ?**
+> Le contrat doit être cohérent avec ce que le switch implémente réellement et avec les règles communes définies dans CFL-23. Les ajustements ont été validés par les deux équipes avant intégration.
+
+**Résultat final**
+> `contracts/switch-to-issuer.yaml` version 1.0.0 intégré dans `cartati-issuer`, utilisé comme référence par le switch et l'émetteur pour tous les appels B→C.
+
+---
+
+### Entrée 14 — Routage BIN vers l'émetteur (CFL-38)
+
+| Auteur         | Date | Ticket | Outil IA |
+|----------------|---|---|---|
+| Malika Izelgue | 2026-12-15 | CFL-38 | Amazon Q |
+
+**Demande adressée à l'IA**
+> Implémenter le routage de chaque demande vers la bonne banque émettrice selon les 6 premiers chiffres de la carte (BIN), avec une table configurable et un refus explicite pour les BIN inconnus.
+
+**Proposition de l'IA**
+> `BinRoutingService` : extraction des 6 premiers chiffres du PAN, résolution du service émetteur depuis `BinRoutingProperties`, `UnknownBinException` si le BIN est absent de la table. `BinRoutingProperties` : `@ConfigurationProperties(prefix = "cartati.switch.routing")` avec une `Map<String, String>` configurable dans `application.yml`.
+
+**Éléments conservés**
+> L'ensemble : la séparation entre l'extraction du BIN et la résolution de l'émetteur, le `@ConfigurationProperties` pour rendre la table modifiable sans recompilation, le lancement de `UnknownBinException` qui remonte en `BANQUE_INDISPONIBLE` dans `AuthorizationRoutingService`.
+
+**Éléments corrigés ou rejetés**
+> Aucun.
+
+**Pourquoi ?**
+> N/A
+
+**Résultat final**
+> `BinRoutingService` et `BinRoutingProperties` intégrés dans `cartati-switch/switch-service`, utilisés par `AuthorizationRoutingService` pour router chaque demande vers l'émetteur correspondant.
+
+---
+
+### Entrée 15 — Configuration du pipeline Jenkins (CFL-27)
+
+| Auteur         | Date | Ticket | Outil IA |
+|----------------|---|---|---|
+| Malika Izelgue | 2026-12-16 | CFL-27 | Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+> Configurer le pipeline Jenkins pour le projet : stages de build, tests, chaîne de contrats, images Docker et déploiement.
+
+**Proposition de l'IA**
+> Un `Jenkinsfile` avec les stages parallèles build/tests, le stage front Angular via Docker, la chaîne de contrats C→B→A, la publication des images sur GHCR et le déploiement sur la VM.
+
+**Éléments conservés**
+> La structure des stages et leur enchaînement, suivis des instructions de l'IA tout en vérifiant la conformité avec la configuration Jenkins existante du projet.
+
+**Éléments corrigés ou rejetés**
+> Aucun ajustement majeur : chaque étape a été vérifiée par rapport à la configuration Jenkins du projet avant d'être appliquée.
+
+**Pourquoi ?**
+> N/A
+
+**Résultat final**
+> `Jenkinsfile` intégré dans `cartati-acquirer`, pipeline opérationnel sur le serveur Jenkins du projet.
+
+---
+
+### Entrée 16 — Idempotence sur l'autorisation (CFL-40)
+
+| Auteur         | Date | Ticket | Outil IA |
+|----------------|---|---|---|
+| Malika Izelgue | 2026-12-21 | CFL-40 | Amazon Q |
+
+**Demande adressée à l'IA**
+> Garantir qu'une demande d'autorisation reçue deux fois ne part qu'une seule fois vers l'émetteur, avec contrainte d'unicité sur `transactionId` et détection de contenu différent.
+
+**Proposition de l'IA**
+> `findOrRecordRequest()` dans `TransactionJournalService` : si le `transactionId` est déjà en base, renvoyer l'entrée existante sans nouvel appel à C ; même clé avec contenu différent → `IdempotencyConflictException` (409) ; deux demandes simultanées : la contrainte d'unicité en base rejette la seconde, l'appelant rappelle alors `findOrRecordRequest()`. `IdempotentJournalResult` : record portant l'entrée et un flag `alreadyExists`.
+
+**Éléments conservés**
+> La gestion des trois cas (doublon identique, conflit de contenu, insération concurrente), le flag `alreadyExists` pour court-circuiter l'appel à C dans `AuthorizationRoutingService`, la conservation de `otpExpiresAt` pour que le doublon reçoive la même réponse OTP.
+
+**Éléments corrigés ou rejetés**
+> Supervisé le cas de deux demandes simultanées pour vérifier qu'un seul appel part vers C et qu'un seul débit est effectué.
+
+**Pourquoi ?**
+> Sans idempotence, un doublon réseau aurait pu déclencher deux réservations chez l'émetteur pour le même paiement.
+
+**Résultat final**
+> `findOrRecordRequest()` et `IdempotentJournalResult` intégrés dans `TransactionJournalService`, utilisés par `AuthorizationRoutingService` sur chaque demande d'autorisation.
+
+---
+
+### Entrée 17 — Relais annulation, capture et remboursement A→B→C (CFL-69)
+
+| Auteur         | Date | Ticket | Outil IA |
+|----------------|---|---|---|
+| Malika Izelgue | 2026-12-20 | CFL-69 | Amazon Q |
+
+**Demande adressée à l'IA**
+> Implémenter les endpoints d'annulation, capture et remboursement dans le switch, conformes aux contrats A→B et B→C, avec `transactionId` journalisé à chaque étape et transitions de statut conformes à CFL-23.
+
+**Proposition de l'IA**
+> Trois endpoints dans `AuthorizationController` (`/cancel`, `/capture`, `/refunds`), trois méthodes dans `AuthorizationRoutingService` (`cancel()`, `capture()`, `refund()`), chacune lisant l'entrée de journal, appelant l'émetteur via `IssuerClient` et enregistrant la réponse. Vérification de `X-Transaction-Id` sur chaque appel.
+
+**Éléments conservés**
+> La structure complète, la vérification de cohérence entre l'en-tête `X-Transaction-Id` et le chemin, la délégation à `recordCapture()` et `recordRefund()` pour enregistrer les mouvements de compensation (CFL-61), le court-circuit si la transaction est déjà `ANNULEE` (double annulation évitée).
+
+**Éléments corrigés ou rejetés**
+> Supervisé la traduction du motif A→B vers B→C (`ACQUIRER_TIMEOUT` → `TIMEOUT`, `MERCHANT_CANCEL` → `CANCELLATION`) et le comportement en cas de double annulation (timeout puis annulation de A).
+
+**Pourquoi ?**
+> Les contrats A→B et B→C utilisent des motifs différents ; une mauvaise traduction aurait provoqué un 409 chez l'émetteur. La double annulation devait renvoyer la réponse conservée sans rappeler C.
+
+**Résultat final**
+> Endpoints `/cancel`, `/capture`, `/refunds` intégrés dans `AuthorizationController` et `AuthorizationRoutingService` dans `cartati-switch/switch-service`.
+
+---
+
+### Entrée 18 — Timeout vers l'émetteur et reversal automatique (CFL-41)
+
+| Auteur         | Date | Ticket | Outil IA |
+|----------------|---|---|---|
+| Malika Izelgue | 2026-12-22 | CFL-41 | Amazon Q |
+
+**Demande adressée à l'IA**
+> Envelopper l'appel à l'émetteur dans un TimeLimiter Resilience4j et envoyer un reversal automatique en cas de timeout, sans jamais réessayer l'autorisation.
+
+**Proposition de l'IA**
+> `TimeLimiter` Resilience4j (instance `issuer-authorize`, 5 s) autour de l'appel soumis à un `ExecutorService` à threads virtuels. En cas de `TimeoutException`, appel de `cancelAfterTimeout()` qui envoie un reversal à C (motif `TIMEOUT`) et journalise `ANNULEE`. `IssuerCircuitBreaker` entoure le `TimeLimiter` : un timeout compte comme une panne pour le circuit breaker.
+
+**Éléments conservés**
+> L'ensemble : le `TimeLimiter` configurable dans `application.yml`, la propagation du contexte MDC et de la trace Micrometer sur le thread secondaire (`withCallerContext()`), le traitement de `TimeoutException` enveloppée dans `ExecutionException`.
+
+**Éléments corrigés ou rejetés**
+> Supervisé le cas de double annulation (timeout automatique puis annulation de A) : si la transaction est déjà `ANNULEE` dans le journal, `cancel()` renvoie la réponse conservée sans rappeler l'émetteur.
+
+**Pourquoi ?**
+> L'émetteur aurait répondu 409 à une deuxième annulation avec un motif différent ; le court-circuit évite cette erreur et garantit la cohérence du journal.
+
+**Résultat final**
+> `TimeLimiter`, `IssuerCircuitBreaker` et `cancelAfterTimeout()` intégrés dans `AuthorizationRoutingService` dans `cartati-switch/switch-service`.
+
+---
+
+### Entrée 19 — Enum des modes de panne et composant de stockage (CFL-32)
+
+| Auteur         | Date | Ticket | Outil IA |
+|----------------|---|---|---|
+| Malika Izelgue | 2026-12-15 | CFL-32 | Amazon Q |
+
+**Demande adressée à l'IA**
+> Créer l'enum des 4 modes de panne injectables par l'encadrant et le composant Spring qui le stocke de façon thread-safe.
+
+**Proposition de l'IA**
+> `FaultMode` : enum avec `BANQUE_LENTE`, `BANQUE_INDISPONIBLE`, `REPONSE_PERDUE`, `MESSAGE_DUPLIQUE` et leurs commentaires explicatifs. `FaultModeHolder` : `@Component` avec `AtomicReference<FaultMode>` et les méthodes `get()`, `set()`, `clear()`.
+
+**Éléments conservés**
+> L'ensemble : les 4 valeurs de l'enum, le choix d'`AtomicReference` pour la lecture sans verrou dans le chemin critique d'autorisation, les 3 méthodes.
+
+**Éléments corrigés ou rejetés**
+> Aucun.
+
+**Pourquoi ?**
+> N/A
+
+**Résultat final**
+> `FaultMode.java` et `FaultModeHolder.java` intégrés dans `cartati-switch/switch-service`, utilisés par `FaultAdminController` et `AuthorizationRoutingService`.
+
+---
+
+### Entrée 20 — Intégration des modes de panne dans le chemin d'autorisation (CFL-33)
+
+| Auteur         | Date | Ticket | Outil IA |
+|----------------|---|---|---|
+| Malika Izelgue | 2026-12-15 | CFL-33 | Amazon Q |
+
+**Demande adressée à l'IA**
+> Injecter `FaultModeHolder` dans `AuthorizationRoutingService` et simuler chaque mode de panne dans le chemin d'autorisation, en s'assurant que chaque panne passe par le TimeLimiter comme une vraie.
+
+**Proposition de l'IA**
+> Injection de `FaultModeHolder` en 5e paramètre du constructeur, méthode `buildIssuerCall()` qui lit le mode actif et applique la panne : délai de 8 s pour `BANQUE_LENTE`, `ResourceAccessException` pour `BANQUE_INDISPONIBLE`, `TimeoutException` pour `REPONSE_PERDUE`, double appel `issuerClient.authorize()` pour `MESSAGE_DUPLIQUE`.
+
+**Éléments conservés**
+> La logique complète de `buildIssuerCall()`, le délai de 8 s supérieur au TimeLimiter (5 s) pour que `BANQUE_LENTE` déclenche bien un timeout réel.
+
+**Éléments corrigés ou rejetés**
+> Supervisé le comportement de chaque mode pour vérifier qu'il passe bien à l'intérieur de l'appel surveillé par le TimeLimiter, afin que la panne suive exactement le même chemin qu'une vraie défaillance.
+
+**Pourquoi ?**
+> Une panne simulée hors du TimeLimiter n'aurait pas déclenché le reversal automatique ni compté comme une panne pour le circuit breaker.
+
+**Résultat final**
+> `AuthorizationRoutingService` mis à jour dans `cartati-switch/switch-service`. BUILD SUCCESS : 107 tests unitaires + 10 tests fournisseurs + 6 tests consommateurs.
+
+---
+
+### Entrée 21 — Endpoint admin « mode panne » pour l'encadrant (CFL-43)
+
+| Auteur         | Date | Ticket | Outil IA |
+|----------------|---|---|---|
+| Malika Izelgue | 2026-12-22 | CFL-43 | Amazon Q |
+
+**Demande adressée à l'IA**
+> Créer l'endpoint admin qui permet à l'encadrant d'activer et désactiver un mode de panne en direct pendant la soutenance, protégé par le rôle ADMIN via l'en-tête `X-User-Role` injecté par la Gateway.
+
+**Proposition de l'IA**
+> `FaultAdminController` sur `/api/v1/admin/failure-mode` : `GET` pour lire le mode actif, `PUT ?mode=BANQUE_LENTE` pour activer un mode, `DELETE` pour désactiver. Protection par `requireAdmin()` : absence de l'en-tête → 401 (`MissingIdentityException`), rôle différent de `ADMIN` → 403 (`AdminAccessDeniedException`). Délégation à `FaultModeHolder.set()` / `clear()`.
+
+**Éléments conservés**
+> Les trois verbes HTTP (`GET`, `PUT`, `DELETE`), la protection par `X-User-Role` cohérente avec la Gateway, la délégation à `FaultModeHolder` déjà thread-safe (`AtomicReference`), et la désactivation en un seul appel `DELETE`.
+
+**Éléments corrigés ou rejetés**
+> Aucun.
+
+**Pourquoi ?**
+> N/A
+
+**Résultat final**
+> `FaultAdminController` intégré dans `cartati-switch/switch-service`, utilisé pendant la soutenance pour activer et désactiver les 4 modes de panne en direct.
+
+---
+
 ## Équipe Issuer
 
 ### Entrée 1 — Espace Agence de la banque (CFL-72)
