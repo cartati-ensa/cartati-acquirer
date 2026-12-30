@@ -411,6 +411,70 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 ---
 
+### Entrée 11 — Métriques Prometheus du Merchant Service (CFL-64)
+
+| Auteur | Date | Ticket | Outil IA |
+|--------|------|--------|----------|
+| Zakaria Tabati | 2026-12-26 | CFL-64 | GitHub Copilot et ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> Instrumenter le Merchant Service sans changer le comportement des paiements : exposer les métriques Prometheus, compter les paiements par statut et les créations, mesurer les appels au Switch et compter uniquement les timeouts réels. ChatGPT a servi à examiner les frontières transactionnelles, l'idempotence, les reprises et la classification des exceptions ; GitHub Copilot a aidé à implémenter les changements et les tests.
+
+**Proposition de l'IA**
+
+> Ajouter le registre Prometheus, un gauge des statuts alimenté par une lecture groupée périodique de la base, des compteurs de création et de transitions après commit, et des histogrammes et compteurs de timeout pour les opérations sortantes vers le Switch.
+
+**Éléments conservés**
+
+> Les métriques à labels bornés, l'absence d'identifiants de paiement ou de commerçant dans les labels, le rafraîchissement du gauge sans requête à chaque scrape, et la distinction entre un timeout reconnu et une erreur réseau générique.
+
+**Éléments corrigés ou rejetés**
+
+> L'endpoint `/actuator/prometheus` restait indisponible malgré son exposition déjà configurée. Après constat du 404, l'activation du registre Prometheus dans `application.yml` a été proposée puis approuvée séparément. Les replays idempotents, écritures échouées et statuts inchangés ne sont pas comptés comme de nouvelles créations ou transitions.
+
+**Pourquoi ?**
+
+> L'exposition Actuator ne suffisait pas sans exporter Prometheus activé. Les compteurs devaient aussi refléter les opérations persistées, sans classer une connexion refusée ou toute erreur HTTP comme un timeout.
+
+**Résultat final**
+
+> Métriques de paiement, transitions, durées et timeouts ajoutées au Merchant Service. Les 61 tests ciblés et les 140 tests de la suite Merchant ont réussi ; l'endpoint Prometheus a été vérifié avec un test H2.
+
+---
+
+### Entrée 12 — Déploiement centralisé Prometheus et Grafana (CFL-64)
+
+| Auteur | Date | Ticket | Outil IA |
+|--------|------|--------|----------|
+| Zakaria Tabati | 2026-12-28 | CFL-64 | GitHub Copilot et ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> Concevoir et mettre en service un suivi centralisé des trois services, sans exposer Prometheus ou Grafana sur Internet. ChatGPT a aidé à analyser l'architecture et les contraintes de sécurité ; GitHub Copilot a servi d'assistant pour les éléments de configuration et leur validation.
+
+**Proposition de l'IA**
+
+> Ajouter Prometheus et Grafana au déploiement Compose, scruter les trois endpoints `/actuator/prometheus` toutes les 15 secondes, provisionner automatiquement la source Prometheus et le tableau de bord, et conserver les données dans des volumes persistants.
+
+**Éléments conservés**
+
+> Les ports Prometheus et Grafana liés à `127.0.0.1`, les volumes persistants, et le tableau `CARTATI - Payment Monitoring` avec quatre panneaux : paiements courants par statut, latence moyenne sur cinq minutes, taux de timeouts et état du circuit breaker de l'Issuer.
+
+**Éléments corrigés ou rejetés**
+
+> La première requête de latence pouvait afficher `NaN` en l'absence d'observations récentes ; elle a été ajustée pour éviter cet affichage.
+
+**Pourquoi ?**
+
+> Les métriques et l'interface d'administration ne doivent pas être accessibles publiquement. Une période sans appels ne doit pas être présentée comme une mesure de latence inexploitable.
+
+**Résultat final**
+
+> Prometheus et Grafana ont été déployés avec Compose. La source et le tableau de bord sont provisionnés, les données sont persistées et les trois cibles Merchant, Switch et Issuer ont été observées `UP`. Les ports restent limités à localhost.
+
+---
+
 ## Équipe Switch
 
 ### Entrée 1 — Annulations relancées, délais et montants décimaux (CFL-74)
@@ -777,6 +841,38 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 **Résultat final**
 
 > 70 tests de l'application réussis. Tests Java à vérifier dans Jenkins, puis essai sur la VM.
+
+---
+
+### Entrée 12 — Métriques Prometheus du Switch (CFL-64)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Zakaria Tabati | 2026-12-26 | CFL-64 | GitHub Copilot et ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> Mesurer les appels d'autorisation du Switch vers l'Issuer, les timeouts et l'état du circuit breaker, en s'appuyant sur les protections déjà présentes. ChatGPT a aidé à analyser les métriques et le comportement Resilience4j ; GitHub Copilot a servi d'assistant à l'instrumentation et aux tests.
+
+**Proposition de l'IA**
+
+> Utiliser `PaymentMetrics` pour enregistrer la durée et les timeouts des appels vers l'Issuer, et exposer les métriques existantes de Resilience4j pour le circuit breaker et le TimeLimiter.
+
+**Éléments conservés**
+
+> La mesure des appels d'autorisation vers l'Issuer et la réutilisation des métriques du circuit breaker et du TimeLimiter déjà configurés, sans créer un nouveau disjoncteur.
+
+**Éléments corrigés ou rejetés**
+
+> Le test de configuration ne fournissait pas le bean `PaymentMetrics` requis par le client instrumenté ; sa configuration a été corrigée pour enregistrer ce bean.
+
+**Pourquoi ?**
+
+> Sans le bean, le contexte du test ne pouvait pas construire le client Switch. Réutiliser Resilience4j permet de refléter l'état opérationnel existant plutôt que de mesurer un circuit fictif.
+
+**Résultat final**
+
+> Instrumentation métrique intégrée au Switch. La suite complète a réussi : 145 tests.
 
 ---
 
@@ -1218,3 +1314,163 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 **Résultat final**
 
 > APK compilé et installé sur un téléphone Android le 29/12 : QR lu par le terminal, paiement de 20 MAD accepté.
+
+---
+
+### Entrée 14 — Décision et réservation d'autorisation de paiement (CFL-47)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Zakaria Tabati | 2026-12-14 | CFL-47 | GitHub Copilot et ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> Comprendre et mettre en œuvre la décision d'autorisation côté Issuer : vérifier la carte, le compte, les limites et le solde disponible, réserver les fonds de façon concurrente, rendre les demandes idempotentes par `transactionId`, appliquer les codes de refus communs et tester les retraits simultanés. ChatGPT a aidé à analyser le flux et les règles de sûreté ; GitHub Copilot a aidé à produire et ajuster le code et les tests.
+
+**Proposition de l'IA**
+
+> Calculer les fonds disponibles en tenant compte des réservations, protéger le compte par verrou pessimiste, enregistrer l'autorisation sous une contrainte unique et rejouer la réponse déjà persistée pour une demande identique.
+
+**Éléments conservés**
+
+> La réservation sans débit immédiat, le verrouillage du compte, l'idempotence en base et les refus explicites pour les cas couverts par les codes communs. Les tests PostgreSQL vérifient que des autorisations concurrentes ne rendent pas le solde négatif.
+
+**Éléments corrigés ou rejetés**
+
+> La persistance des données CVV ou de données dérivées du CVV a été retirée. Les cas sans règle de refus approuvée restent en échec fermé plutôt que de recevoir un code métier inventé.
+
+**Pourquoi ?**
+
+> Les données de sécurité de carte ne doivent pas être conservées pour assurer l'idempotence, et un résultat non défini par le contrat ne doit pas être présenté comme un refus métier valide.
+
+**Résultat final**
+
+> Le flux d'autorisation et ses protections ont été intégrés. La validation finale a réussi avec 55 tests, dont trois tests de concurrence PostgreSQL et un test de migration. La vérification CVV demeure soumise aux décisions de sécurité et de contrat documentées.
+
+---
+
+### Entrée 15 — Traitement idempotent des reversals reçus du Switch (CFL-49)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Zakaria Tabati | 2026-12-21 | CFL-49 | GitHub Copilot et ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> Libérer une réservation à la réception d'un reversal, passer l'opération à `ANNULEE`, traiter sans erreur un reversal inconnu et rendre les répétitions inoffensives. ChatGPT a aidé à raisonner sur le cycle de vie, les écritures concurrentes et l'idempotence ; GitHub Copilot a servi d'assistant à l'implémentation et aux tests.
+
+**Proposition de l'IA**
+
+> Enregistrer l'opération de reversal, verrouiller l'identifiant de transaction, libérer une réservation au plus une fois et garder une marque persistée même pour un identifiant inconnu afin qu'une autorisation tardive ne réserve pas les fonds après le reversal.
+
+**Éléments conservés**
+
+> La libération idempotente, le statut courant `ANNULEE`, la réponse acceptée pour une transaction inconnue et la protection contre une autorisation tardive. Les tests PostgreSQL couvrent les reversals concurrents et les migrations.
+
+**Éléments corrigés ou rejetés**
+
+> Une incohérence CVV relevée dans l'autorisation existante a été documentée comme suivi distinct ; le comportement CFL-47 n'a pas été modifié dans le périmètre du reversal.
+
+**Pourquoi ?**
+
+> Le ticket CFL-49 devait rester limité au cycle de reversal et ne pas modifier silencieusement le contrat ou les règles d'autorisation.
+
+**Résultat final**
+
+> L'endpoint de reversal, la migration et les tests ont été ajoutés. La suite Issuer a réussi avec 162 tests, dont les tests PostgreSQL de concurrence pour les reversals.
+
+---
+
+### Entrée 16 — Application porteur : données personnelles et opérations (CFL-54)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Zakaria Tabati | 2026-12-22 | CFL-54 | GitHub Copilot et ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> Réaliser l'application Angular du porteur et les API nécessaires pour consulter le solde, les cartes, les limites et l'historique, et bloquer une carte. ChatGPT a aidé à inventorier les API, expliquer l'authentification JWT et relire les risques de sécurité ; GitHub Copilot a aidé à implémenter le front-end, les API et les tests.
+
+**Proposition de l'IA**
+
+> Utiliser un JWT de rôle `CLIENT`, tirer l'identité du sujet JWT, filtrer les requêtes par propriétaire, ne renvoyer que le PAN masqué et construire une interface Angular avec connexion, routes protégées, solde, cartes, limites, opérations et blocage.
+
+**Éléments conservés**
+
+> Les vérifications d'accès `CLIENT`, les requêtes limitées aux données du propriétaire déterminé par le JWT, le stockage du jeton en mémoire et l'exclusion du PAN complet et du CVV des réponses. Le blocage réutilise l'API existante.
+
+**Éléments corrigés ou rejetés**
+
+> Le premier bilan distinguait les requêtes limitées par propriétaire d'un test réel entre deux titulaires, qui n'était pas encore vérifié. Des tests d'intégration PostgreSQL avec deux identités `CLIENT` ont ensuite été ajoutés et exécutés ; ils vérifient la séparation des comptes, cartes et opérations ainsi que le refus du blocage de la carte d'un autre titulaire. Le cas d'un compte manquant a aussi été fixé en `404` et les paramètres de pagination normalisés.
+
+**Pourquoi ?**
+
+> Une requête filtrée par propriétaire dans le code ne suffit pas à démontrer l'isolation effective entre deux identités. Le test d'intégration et le traitement des données absentes permettent de valider ces cas distincts sans révéler les données d'un autre porteur.
+
+**Résultat final**
+
+> Le front Angular 18 et les API du porteur ont été intégrés. La suite Issuer a réussi avec 207 tests, dont les tests PostgreSQL d'isolation et de pagination. Le build Angular a réussi ; le test navigateur/Karma et le parcours de bout en bout via la Gateway n'ont pas été confirmés.
+
+---
+
+### Entrée 17 — Réconciliation des fichiers de règlement (CFL-62)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Zakaria Tabati | 2026-12-24 | CFL-62 | GitHub Copilot et ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> Concevoir puis implémenter la comparaison du fichier de règlement CFL-24 avec les opérations Issuer, détecter les transactions absentes et les écarts de montant, et permettre la consultation du rapport. ChatGPT a aidé à analyser le format, les correspondances et les limites des données disponibles ; GitHub Copilot a aidé à implémenter les composants et les tests.
+
+**Proposition de l'IA**
+
+> Construire un traitement séparant la validation CSV, l'accès aux mouvements persistés, la comparaison et la présentation des écarts, avec une ingestion Kafka optionnelle et une API de consultation.
+
+**Éléments conservés**
+
+> `SettlementCsvParser` valide et convertit les lignes du fichier ; les repositories stockent les fichiers et les écarts ; `SettlementReconciliationService` compare les mouvements et produit les différences ; `SettlementReconciliationController` expose les demandes et rapports ; `SettlementKafkaListener` déclenche le traitement à la réception d'un règlement.
+
+**Éléments corrigés ou rejetés**
+
+> Les champs du producteur absents de la persistance Issuer, notamment `merchantId` et `terminalId`, ne sont pas traités comme des informations disponibles côté Issuer. L'appariement repose sur les identifiants et mouvements réellement conservés.
+
+**Pourquoi ?**
+
+> Présenter comme comparables des métadonnées non persistées aurait produit une assurance trompeuse. Les contrôles portent sur les données présentes et permettent d'identifier une opération absente ou un montant différent.
+
+**Résultat final**
+
+> La migration `V9__settlement_reconciliation.sql`, les entités, repositories, parser, service, contrôleur, listener Kafka et DTO de rapport ont été intégrés. Des tests du parser et des tests d'intégration PostgreSQL couvrent notamment une transaction manquante.
+
+---
+
+### Entrée 18 — Métriques Prometheus de l'Issuer (CFL-64)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Zakaria Tabati | 2026-12-27 | CFL-64 | GitHub Copilot et ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> Instrumenter les opérations de paiement côté Issuer et exposer les métriques nécessaires au tableau central : durée des opérations et résultats d'autorisation, capture et remboursement. ChatGPT a aidé à examiner la sémantique métier, les transactions et l'idempotence ; GitHub Copilot a aidé à l'implémentation et à la validation.
+
+**Proposition de l'IA**
+
+> Enregistrer la durée des opérations `authorize`, `capture` et `refund`, ainsi que des compteurs de résultat bornés : `approved`, `pending_otp`, `refused`, `conflict`, `invalid_state` et `error`.
+
+**Éléments conservés**
+
+> L'enregistrement des résultats après la transaction métier réussie, les durées des trois opérations, et l'absence de nouvel outcome métier pour un replay idempotent.
+
+**Éléments corrigés ou rejetés**
+
+> Un replay idempotent augmentait initialement un compteur de résultat ; la correction conserve la mesure de durée sans le compter comme une nouvelle issue métier. La configuration de test Prometheus a aussi été ajustée pour activer le contexte d'observabilité requis.
+
+**Pourquoi ?**
+
+> Une demande rejouée retourne un résultat existant, elle ne constitue pas un nouvel événement métier. L'enregistrement au bon moment évite de compter les transactions annulées et l'activation du contexte permet au test de vérifier le véritable endpoint Prometheus.
+
+**Résultat final**
+
+> Les métriques d'autorisation, de capture et de remboursement ont été intégrées et les replays idempotents sont exclus des compteurs d'issue. La suite complète Issuer a réussi avec 262 tests.
