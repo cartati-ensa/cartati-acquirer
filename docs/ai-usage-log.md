@@ -746,6 +746,40 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 ---
 
+### Entrée 11 — Notifications du porteur par Kafka et pipeline plus court (CFL-30)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Bahae Eddine Mekrane | 2026-12-30 | CFL-30 | Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> Comparer une dernière fois le projet au cahier des charges et corriger ce qui manque : Kafka ne servait qu'à la compensation, et une modification en direct prenait trop de temps à être déployée.
+
+**Proposition de l'IA**
+
+> - Le switch envoie chaque décision et chaque remboursement dans `cartati.notifications` ; la banque les affiche dans l'application du porteur.
+> - Sur `main`, ne pas refaire les tests de contrat quand le commit est la fusion d'une Pull Request déjà vérifiée.
+
+**Éléments conservés**
+
+> L'envoi après l'enregistrement du paiement et sur un autre thread : Kafka arrêté, les paiements continuent.
+
+**Éléments corrigés ou rejetés**
+
+> - Supprimer l'étape des contrats sur `main` dans tous les cas : rejeté. Un commit poussé sans Pull Request n'a pas été vérifié, l'étape reste donc obligatoire pour lui.
+> - Les nouvelles lues étaient d'abord repérées par leur date : deux clients sur le même navigateur se seraient caché leurs nouvelles. Elles le sont maintenant par leur identifiant.
+
+**Pourquoi ?**
+
+> Le cahier des charges (§6) demande Kafka pour les notifications et la compensation, et la soutenance comprend une modification déployée par le pipeline.
+
+**Résultat final**
+
+> 70 tests de l'application réussis. Tests Java à vérifier dans Jenkins, puis essai sur la VM.
+
+---
+
 ## Équipe Issuer
 
 ### Entrée 1 — Espace Agence de la banque (CFL-72)

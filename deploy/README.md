@@ -93,6 +93,8 @@ Le déploiement est géré par un script central :
 
 `/opt/cartati/deploy/deploy.sh`
 
+Copie dans ce dépôt : [`deploy.sh`](deploy.sh).
+
 Il est appelé depuis les pipelines Jenkins avec les paramètres suivants :
 
 ```bash
@@ -119,6 +121,14 @@ Le déploiement est ciblé afin d'éviter de recréer inutilement les services d
 Le fichier central de configuration est :
 
 `/opt/cartati/docker-compose.yml`
+
+Copie dans ce dépôt : [`docker-compose.vm.yml`](docker-compose.vm.yml), relevée sur la VM le 30 décembre 2026. Aucune
+valeur secrète : tout vient de `.env`, et Docker Compose refuse de démarrer s'il manque un secret.
+
+Variables lues : `ACQUIRER_TAG`, `ADMIN_PASSWORD`, `ADMIN_PHONE`, `AUTHORIZATION_FINGERPRINT_KEY`, `CARD_HMAC_KEY`, `DB_PASSWORD_CARDFLOW`, `DB_PASSWORD_CARTATI`, `DB_PASSWORD_CARTATI_ISSUER`, `DB_PASSWORD_CARTATI_MERCHANT`, `DB_PASSWORD_CARTATI_SWITCH`, `DB_PASSWORD_CARTATI_TOKEN`, `GRAFANA_ADMIN_PASSWORD`, `ISSUER_TAG`, `JWT_EXPIRATION_SECONDS`, `JWT_PASSWORD_CHANGE_EXPIRATION_SECONDS`, `JWT_SECRET`, `OTP_ENCRYPTION_KEY`, `POSTGRES_ADMIN_PASSWORD`, `SWITCH_TAG`, `SWITCH_TIMEOUT_MS`, `SWITCH_URL`, `TOKEN_ENCRYPTION_KEY`.
+
+Kafka et Zipkin ont leur propre fichier, dans le dépôt `cartati-switch` (`kafka/` et `zipkin/`). Jenkins ne copie pas ces
+fichiers sur la VM : après une modification, reporter le changement des deux côtés.
 
 Il définit les services applicatifs, les dépendances, les réseaux, les volumes et les contrôles de santé.
 

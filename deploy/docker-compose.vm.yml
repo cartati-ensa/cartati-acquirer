@@ -1,0 +1,285 @@
+
+name: cartati
+
+services:
+  # 1. PostgreSQL
+  postgres:
+    image: postgres:16
+    container_name: cartati-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?POSTGRES_ADMIN_PASSWORD manquant}
+      DB_PASSWORD_CARTATI: ${DB_PASSWORD_CARTATI:?DB_PASSWORD_CARTATI manquant}
+      DB_PASSWORD_CARDFLOW: ${DB_PASSWORD_CARDFLOW:?DB_PASSWORD_CARDFLOW manquant}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./init-db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    mem_limit: 512m
+    networks:
+      - cartati-network
+
+  # 2. Eureka Discovery
+  discovery-service:
+    image: ghcr.io/cartati-ensa/discovery-service:${ACQUIRER_TAG:?ACQUIRER_TAG manquant}
+    container_name: cartati-discovery
+    restart: unless-stopped
+    environment:
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8761/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    mem_limit: 512m
+    networks:
+      - cartati-network
+
+  # 3. Gateway
+  gateway-service:
+    image: ghcr.io/cartati-ensa/gateway-service:${ACQUIRER_TAG:?ACQUIRER_TAG manquant}
+    container_name: cartati-gateway
+    restart: unless-stopped
+    environment:
+      EUREKA_URL: http://discovery-service:8761/eureka
+      ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant}
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+    mem_limit: 512m
+    networks:
+      - cartati-network
+
+  # 4. User Service
+  user-service:
+    image: ghcr.io/cartati-ensa/user-service:${ACQUIRER_TAG:?ACQUIRER_TAG manquant}
+    container_name: cartati-user
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/bankati_users
+      DB_USERNAME: cardflow
+      DB_PASSWORD: ${DB_PASSWORD_CARDFLOW:?DB_PASSWORD_CARDFLOW manquant}
+      EUREKA_URL: http://discovery-service:8761/eureka
+      ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
+      ADMIN_PHONE: ${ADMIN_PHONE:?ADMIN_PHONE manquant}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD manquant}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant}
+      JWT_EXPIRATION_SECONDS: ${JWT_EXPIRATION_SECONDS:-3600}
+      JWT_PASSWORD_CHANGE_EXPIRATION_SECONDS: ${JWT_PASSWORD_CHANGE_EXPIRATION_SECONDS:-600}
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      discovery-service:
+        condition: service_healthy
+    mem_limit: 768m
+    networks:
+      - cartati-network
+
+  # 5. Merchant Service
+  merchant-service:
+    image: ghcr.io/cartati-ensa/merchant-service:${ACQUIRER_TAG:?ACQUIRER_TAG manquant}
+    container_name: cartati-merchant
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/cartati_merchant
+      DB_USERNAME: cartati_merchant
+      DB_PASSWORD: ${DB_PASSWORD_CARTATI_MERCHANT:?DB_PASSWORD_CARTATI_MERCHANT manquant}
+      EUREKA_URL: http://discovery-service:8761/eureka
+      ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
+      SWITCH_URL: ${SWITCH_URL:-http://switch-service:8083}
+      SWITCH_TIMEOUT_MS: ${SWITCH_TIMEOUT_MS:-8000}
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8082/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      discovery-service:
+        condition: service_healthy
+    mem_limit: 768m
+    networks:
+      - cartati-network
+
+  # 6. Frontend Angular
+  merchant-front:
+    image: ghcr.io/cartati-ensa/merchant-front:${ACQUIRER_TAG:?ACQUIRER_TAG manquant}
+    container_name: cartati-front
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    ports:
+      - "127.0.0.1:8091:8080"
+    depends_on:
+      - gateway-service
+    mem_limit: 128m
+    networks:
+      - cartati-network
+
+  # 7. Switch Service
+  switch-service:
+    image: ghcr.io/cartati-ensa/switch-service:${SWITCH_TAG:?SWITCH_TAG manquant}
+    container_name: cartati-switch
+    restart: unless-stopped
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      DB_URL: jdbc:postgresql://postgres:5432/cartati_switch
+      DB_USERNAME: cartati_switch
+      DB_PASSWORD: ${DB_PASSWORD_CARTATI_SWITCH:?DB_PASSWORD_CARTATI_SWITCH manquant}
+      EUREKA_URL: http://discovery-service:8761/eureka
+      ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8083/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      discovery-service:
+        condition: service_healthy
+    mem_limit: 768m
+    networks:
+      - cartati-network
+
+  # 7 bis. Token Service (CFL-45), interne : aucun port publie
+  token-service:
+    image: ghcr.io/cartati-ensa/token-service:${SWITCH_TAG:?SWITCH_TAG manquant}
+    container_name: cartati-token
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/cartati_token
+      DB_USERNAME: cartati_token
+      DB_PASSWORD: ${DB_PASSWORD_CARTATI_TOKEN:?DB_PASSWORD_CARTATI_TOKEN manquant}
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:?TOKEN_ENCRYPTION_KEY manquant}
+      EUREKA_URL: http://discovery-service:8761/eureka
+      ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8084/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      discovery-service:
+        condition: service_healthy
+    mem_limit: 512m
+    networks:
+      - cartati-network
+
+  # 8. Issuer Service
+  issuer-service:
+    image: ghcr.io/cartati-ensa/issuer-service:${ISSUER_TAG:?ISSUER_TAG manquant}
+    container_name: cartati-issuer
+    restart: unless-stopped
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:19092
+      RECONCILIATION_KAFKA_ENABLED: "true"
+      OTP_ENCRYPTION_KEY: ${OTP_ENCRYPTION_KEY:?OTP_ENCRYPTION_KEY manquant}
+      DB_URL: jdbc:postgresql://postgres:5432/cartati_issuer
+      DB_USERNAME: cartati_issuer
+      DB_PASSWORD: ${DB_PASSWORD_CARTATI_ISSUER:?DB_PASSWORD_CARTATI_ISSUER manquant}
+      EUREKA_URL: http://discovery-service:8761/eureka
+      ZIPKIN_ENDPOINT: http://zipkin:9411/api/v2/spans
+      CARD_HMAC_KEY: ${CARD_HMAC_KEY:?CARD_HMAC_KEY manquante}
+      AUTHORIZATION_FINGERPRINT_KEY: ${AUTHORIZATION_FINGERPRINT_KEY:?AUTHORIZATION_FINGERPRINT_KEY manquante}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant}
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8085/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      discovery-service:
+        condition: service_healthy
+    mem_limit: 768m
+    networks:
+      - cartati-network
+
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: cartati-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    mem_limit: 512m
+    networks:
+      - cartati-network
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    container_name: cartati-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD manquant}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    mem_limit: 256m
+    networks:
+      - cartati-network
+
+
+volumes:
+  postgres-data:
+  prometheus-data:
+  grafana-data:
+
+networks:
+  cartati-network:
+    driver: bridge
+
