@@ -46,6 +46,8 @@ spec:
             # Les autres services joignent le pod par son IP : le nom d'un pod n'est pas résolu par le DNS
             - name: EUREKA_INSTANCE_PREFER_IP_ADDRESS
               value: "true"
+            - name: ZIPKIN_ENDPOINT
+              value: http://zipkin:9411/api/v2/spans
             - name: JWT_SECRET
               valueFrom:
                 secretKeyRef:

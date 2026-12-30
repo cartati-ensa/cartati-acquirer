@@ -4,11 +4,15 @@ namespace: cartati
 resources:
   - namespace.yaml
   - postgres.yaml
+  - kafka.yaml
+  - zipkin.yaml
   - discovery-service.yaml
   - gateway-service.yaml
   - user-service.yaml
   - merchant-service.yaml
   - switch-service.yaml
+  - token-service.yaml
   - issuer-service.yaml
   - merchant-front.yaml
+  - cardholder-front.yaml
   - jenkins-rbac.yaml

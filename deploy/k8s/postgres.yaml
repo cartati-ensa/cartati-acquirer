@@ -18,6 +18,7 @@ data:
     creer cartati_merchant cartati_merchant "$MERCHANT_PASSWORD"
     creer cartati_switch   cartati_switch   "$SWITCH_PASSWORD"
     creer cartati_issuer   cartati_issuer   "$ISSUER_PASSWORD"
+    creer cartati_token    cartati_token    "$TOKEN_PASSWORD"
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -71,6 +72,11 @@ spec:
                 secretKeyRef:
                   name: cartati-secrets
                   key: ISSUER_DB_PASSWORD
+            - name: TOKEN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cartati-secrets
+                  key: TOKEN_DB_PASSWORD
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
