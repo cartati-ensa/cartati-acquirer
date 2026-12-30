@@ -65,10 +65,10 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 > La fonction `push_retry()` avec trois essais et le délai de 15 s, le `trap 'docker logout ...' EXIT`, le label `org.opencontainers.image.source` dans chaque `docker build`.
 
 **Éléments corrigés ou rejetés**
-> À compléter par Bahae : préciser si des ajustements ont été apportés après application (noms de variables, ordre des commandes, etc.).
+> Aucun : code relu, puis accepté tel quel.
 
 **Pourquoi ?**
-> À compléter par Bahae.
+> N/A
 
 **Résultat final**
 > Code intégré dans `Jenkinsfile` (commits `857d1ec` et `5bbc2a1`), mergé dans `main` via PR #21.
@@ -79,22 +79,22 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 | Auteur | Date | Ticket | Outil IA |
 |--------|------|--------|----------|
-| Bahae Mekrane | 2026-12-13 | CFL-60 | À compléter |
+| Bahae Mekrane | 2026-12-13 | CFL-60 | Claude (Anthropic) |
 
 **Demande adressée à l'IA**
-> À compléter par Bahae : décrire ce qui a été demandé à l'IA pour la conception ou l'implémentation de `PanMasker`, `MaskingMessageConverter`, `MaskingThrowableConverter` et `logback-spring.xml`.
+> Réaliser le ticket CFL-60 : aucun numéro complet, CVV ou OTP dans les logs, avec un test qui le vérifie.
 
 **Proposition de l'IA**
-> À compléter par Bahae.
+> Masquer au moment d'écrire le log, dans la configuration de Logback, pour les messages et pour les erreurs. Les développeurs n'ont donc rien à appeler eux-mêmes.
 
 **Éléments conservés**
-> À compléter par Bahae.
+> `PanMasker`, les deux convertisseurs Logback, l'identifiant de transaction dans chaque ligne de log, et leurs tests.
 
 **Éléments corrigés ou rejetés**
-> À compléter par Bahae. Note observable dans le dépôt : un commit ultérieur (`7b20d53`, 2026-12-15) corrige `converterClass` en `class` dans `logback-spring.xml` suite à un avertissement de dépréciation — à documenter si ce correctif fait suite à un retour de l'IA ou à une vérification manuelle.
+> `converterClass` remplacé par `class` dans `logback-spring.xml` (commit `7b20d53`).
 
 **Pourquoi ?**
-> À compléter par Bahae.
+> La première version utilisait un attribut déprécié de Logback, signalé par un avertissement.
 
 **Résultat final**
 > `PanMasker`, `MaskingMessageConverter`, `MaskingThrowableConverter` et `logback-spring.xml` intégrés dans `merchant-service` (commit `fc49051`), mergé via PR #3.
@@ -105,22 +105,22 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 | Auteur | Date | Ticket | Outil IA |
 |--------|------|--------|----------|
-| Bahae Mekrane | 2026-12-15 | CFL-36 | À compléter |
+| Bahae Mekrane | 2026-12-15 | CFL-36 | Claude (Anthropic) |
 
 **Demande adressée à l'IA**
-> À compléter par Bahae : décrire ce qui a été demandé à l'IA pour la conception ou l'implémentation de la boutique Angular (`checkout.ts`, `mock-payment-api.ts`, `card.ts`, `money.ts`, `cart.service.ts`, etc.).
+> Réaliser le ticket CFL-36 : catalogue, panier et page de paiement (carte, expiration, CVV, puis OTP), avec le résultat accepté, refusé ou en attente.
 
 **Proposition de l'IA**
-> À compléter par Bahae.
+> Une boutique Angular, « Souk du Mellah », avec une API de paiement simulée en attendant l'appel au switch (CFL-35).
 
 **Éléments conservés**
-> À compléter par Bahae.
+> Le parcours complet, le numéro de carte jamais affiché en entier, et le formulaire vidé à l'envoi.
 
 **Éléments corrigés ou rejetés**
-> À compléter par Bahae. Note observable dans le dépôt : un commit ultérieur (`399453e`, 2026-12-16) retire les comptes clients de la boutique car hors cahier des charges — à documenter si cette fonctionnalité avait été suggérée par l'IA.
+> Les comptes clients de la boutique (inscription, connexion) ont été retirés avant la fusion (commit `399453e`).
 
 **Pourquoi ?**
-> À compléter par Bahae.
+> Le cahier des charges demande une boutique de démonstration et une page de paiement, pas de comptes clients : le paiement se fait sans compte.
 
 **Résultat final**
 > Boutique Angular intégrée dans `merchant-front/` (commits `4afadfa` à `399453e`), mergée via PR #13 et PR #20.
@@ -407,7 +407,7 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 **Résultat final**
 
-> À compléter par Bahae : résultat de Jenkins et essai sur la VM.
+> Jenkins réussi, déployé le 28/12. Essais sur la VM réussis : connexion d'un client, de l'agence et du commerçant, paiement en boutique sans compte, mot de passe provisoire à changer, client bloqué renvoyé à la connexion.
 
 ---
 
@@ -443,7 +443,7 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 **Résultat final**
 
-> Tests ajoutés pour chaque cas. À compléter par Bahae : résultat de Jenkins et essai sur la VM.
+> Tests ajoutés pour chaque cas. Jenkins réussi, déployé le 28/12. La relance d'une annulation perdue n'a pas été essayée sur la VM.
 
 ---
 
@@ -475,7 +475,7 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 **Résultat final**
 
-> 10 tests du calcul réussis. À compléter par Bahae : résultat de Jenkins et essai sur la VM.
+> 10 tests du calcul réussis. Au premier passage, 6 tests du circuit breaker échouaient dans Jenkins : ils utilisent toujours la même carte, que le nouveau score finissait par refuser. Seuil relevé dans ce test seulement, puis Jenkins réussi. Essais sur la VM réussis.
 
 ---
 
@@ -544,7 +544,7 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 **Résultat final**
 
-> 53 tests front réussis. À compléter par Bahae : résultat de Jenkins et essai sur la VM.
+> 53 tests front réussis. Jenkins réussi, déployé le 28/12. Essais de la carte prépayée réussis sur la VM.
 
 ---
 
@@ -612,7 +612,7 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 **Résultat final**
 
-> Code relu et types vérifiés, tests non lancés avant Jenkins. À compléter par Bahae : résultat de Jenkins et essai sur la VM.
+> Jenkins réussi, déployé le 28/12. Essais sur la VM réussis : connexion d'un client et de l'agence, paiement avec OTP, blocage d'une carte.
 
 
 ---
@@ -645,4 +645,36 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 **Résultat final**
 
-> 55 tests hors ligne réussis. À compléter par Bahae : résultats obtenus sur la VM.
+> 55 tests hors ligne réussis. Script pas encore utilisé sur la VM : Safia avait déjà préparé ses propres cartes, avec 10 scénarios réussis sur 13 le 28/12. Exécution complète prévue avant la soutenance.
+
+---
+
+### Entrée 6 — Cartes virtuelles et paiement par QR code dans l'application (CFL-55)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Bahae Eddine Mekrane, avec Aya Darhmaoui | 2026-12-29 | CFL-55 | Claude (Anthropic) |
+
+**Demande adressée à l'IA**
+
+> Réaliser le ticket CFL-55 : créer une carte virtuelle depuis l'application, et ajouter sa carte au téléphone pour payer par QR code.
+
+**Proposition de l'IA**
+
+> Un écran de création qui montre le numéro et le CVV une seule fois, puis un écran de paiement qui demande un nouveau code à chaque affichage et montre le temps restant.
+
+**Éléments conservés**
+
+> Le QR contient seulement un token et un code à usage unique, jamais le numéro de carte. Si le service de tokenisation est arrêté, les autres paiements continuent.
+
+**Éléments corrigés ou rejetés**
+
+> Le ticket prévoyait de demander le token à l'émission de la carte. À la place, le client recopie les 6 chiffres cachés et le CVV. Corrigé aussi : un test de l'espace Agence qui échouait au hasard.
+
+**Pourquoi ?**
+
+> La banque ne garde pas le numéro complet : avec la première idée, les cartes déjà émises n'auraient jamais pu être ajoutées au téléphone.
+
+**Résultat final**
+
+> 66 tests de l'application réussis, Jenkins réussi, déployé le 29/12. Essayé sur un téléphone Android avec l'application mobile (CFL-56) : QR lu par le terminal, paiement de 20 MAD accepté.
