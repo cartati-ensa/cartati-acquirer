@@ -840,7 +840,7 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 **Résultat final**
 
-> 70 tests de l'application réussis. Tests Java à vérifier dans Jenkins, puis essai sur la VM.
+> PR #65 de l'acquéreur, #39 du switch et #44 de l'émetteur mergées, pipelines verts. Sur la VM, le 30/12 : les nouvelles d'un paiement et d'un remboursement sont arrivées dans l'application, et les 13 scénarios réussissent toujours. Le pipeline de `main` de l'acquéreur est passé d'environ 15 à 7 minutes.
 
 ---
 

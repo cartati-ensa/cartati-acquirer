@@ -182,7 +182,12 @@ Les cas `timeout_reversal` (cas 9) et `bank_unavailable` (cas 8) activent une **
 | Remboursement partiel | REUSSI |
 | Transaction manquante en réconciliation | REUSSI |
 
-- **Versions :** `main` de l'acquéreur `ddf320c`, du switch `489846d` et de l'émetteur `d009400`.
+- **Relance du 30 décembre vers 21 h 10 UTC, après l'ajout des notifications Kafka (CFL-30) : 13 sur 13** (exécution
+  `740179a42548`, code de sortie 0). Versions déployées, lues sur la VM : acquéreur `69ba370`, switch `df724d8`,
+  émetteur `241ef09`. Aucun changement dans les attendus.
+- **Notifications (CFL-30), vérifiées à la main ensuite :** un paiement, puis un remboursement partiel ; les deux nouvelles
+  sont arrivées dans Atlas Banque.
+- **Versions de la première exécution :** `main` de l'acquéreur `ddf320c`, du switch `489846d` et de l'émetteur `d009400`.
 - **Données :** comptes, cartes et commerçant réservés à CFL-71 ; aucune donnée de démonstration modifiée.
 - **Carte expirée :** carte virtuelle CFL-53 réellement expirée, 2 heures après sa création.
 - **Pannes :** les deux modes panne ont été désactivés et contrôlés par le runner à la fin de chaque scénario.
