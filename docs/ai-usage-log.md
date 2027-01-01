@@ -1708,3 +1708,321 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 **Résultat final**
 
 > Les métriques d'autorisation, de capture et de remboursement ont été intégrées et les replays idempotents sont exclus des compteurs d'issue. La suite complète Issuer a réussi avec 262 tests.
+---
+
+### Entrée 19 — Émission de cartes bancaires et protection des données sensibles (CFL-46)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Aya Darhmaoui | 2026-12-14 | CFL-46 | ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> M'aider à concevoir et à vérifier le parcours d'émission d'une carte bancaire pour un compte existant, avec un numéro respectant l'algorithme de Luhn, un BIN configurable, un CVV, une date d'expiration et des plafonds journalier et mensuel.
+
+**Proposition de l'IA**
+
+> Générer un PAN de 16 chiffres à partir du BIN bancaire, de chiffres aléatoires et d'une clé de contrôle Luhn. Utiliser `SecureRandom` pour la génération des données sensibles, des empreintes HMAC-SHA256 pour leur protection et `BigDecimal` pour les montants. Prévoir des tests unitaires et d'intégration couvrant les différents cas métier.
+
+**Éléments conservés**
+
+> La génération et la validation du PAN, le masquage du numéro de carte, l'empreinte HMAC du PAN, la conversion des centimes en `BigDecimal`, la vérification de l'état du compte et le contrôle de cohérence des plafonds. La réponse d'émission utilise également l'en-tête HTTP `Cache-Control: no-store`.
+
+**Éléments corrigés ou rejetés**
+
+> La première implémentation conservait une empreinte HMAC du CVV. Cette approche a ensuite été remplacée par l'équipe lors de l'intégration de CFL-47, avec un mécanisme de recalcul du CVV à partir du PAN et de la date d'expiration.
+
+**Pourquoi ?**
+
+> Le recalcul permet de vérifier le CVV lors d'une autorisation de paiement sans conserver son empreinte en base de données. Cette évolution réduit les données sensibles persistées et assure la cohérence entre l'émission et l'autorisation.
+
+**Résultat final**
+
+> L'endpoint `POST /api/issuer/cards` a été intégré dans `issuer-service`. Les tests couvrent notamment la génération de 1 000 numéros conformes à Luhn, la protection des données persistées, les comptes inconnus ou bloqués et les plafonds incohérents. Travail intégré via la PR #4 du dépôt cartati-issuer, puis complété par la PR #7 pour la gestion du CVV.
+---
+
+### Entrée 20 — Blocage automatique après cinq échecs de connexion (CFL-19)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Aya Darhmaoui | 2026-12-14 | CFL-19 | ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> M'aider à implémenter un mécanisme de protection contre les attaques par force brute dans le service d'authentification existant. Le compte doit être bloqué après cinq tentatives consécutives échouées et le compteur doit être réinitialisé après une connexion réussie.
+
+**Proposition de l'IA**
+
+> Ajouter un compteur persistant `failedLoginAttempts` dans l'entité `User`, ainsi que les méthodes `registerFailedLogin()` et `resetFailedLogins()`. Adapter la méthode `login()` du service `AuthService` avec l'annotation `@Transactional(noRollbackFor = InvalidCredentialsException.class)` pour conserver les modifications du compteur malgré l'exception d'authentification.
+
+**Éléments conservés**
+
+> La gestion du compteur dans l'entité `User`, le seuil de cinq échecs consécutifs, la réinitialisation après une authentification réussie et la configuration transactionnelle proposée. Des tests d'intégration avec MockMvc ont également été ajoutés.
+
+**Éléments corrigés ou rejetés**
+
+> Une première compilation a échoué en raison de l'absence de déclaration du champ `failedLoginAttempts` dans l'entité. Le champ a été ajouté avec une valeur initiale à zéro et une valeur par défaut en base de données.
+
+**Pourquoi ?**
+
+> Le compteur doit être correctement persisté entre les tentatives de connexion. Une transaction annulée lors de chaque exception empêcherait le déclenchement du blocage automatique.
+
+**Résultat final**
+
+> Le compte est automatiquement bloqué après cinq mots de passe incorrects consécutifs. Une tentative ultérieure avec le bon mot de passe retourne HTTP 403 avec le code `ACCOUNT_BLOCKED`. Les 11 tests du service ont réussi. Fonctionnalité intégrée dans le socle commun via la PR #4 du dépôt cartati-acquirer.
+
+---
+
+### Entrée 21 — Correction des permissions de création des utilisateurs (CFL-18)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Aya Darhmaoui | 2026-12-14 | CFL-18 | ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> Analyser la logique de création des utilisateurs dans le socle fourni et corriger le problème permettant à un agent de créer un autre agent. Vérifier également qu'un client ne puisse créer aucun utilisateur.
+
+**Proposition de l'IA**
+
+> Modifier la méthode `checkCreationAllowed()` dans `UserService` pour limiter les agents à la création de clients, interdire toute création à un client et conserver les permissions existantes de l'administrateur. Ajouter des tests unitaires avec JUnit et Mockito.
+
+**Éléments conservés**
+
+> Le contrôle des rôles directement dans la couche service, l'utilisation de `ForbiddenOperationException` et les tests vérifiant qu'aucune sauvegarde en base de données n'est effectuée lorsqu'une opération est interdite.
+
+**Éléments corrigés ou rejetés**
+
+> La condition initiale du socle interdisait uniquement à un agent de créer un administrateur. Elle a été remplacée par une condition autorisant exclusivement la création d'un client. Le contrôle du rôle CLIENT, déjà présent dans le contrôleur, a également été ajouté dans le service.
+
+**Pourquoi ?**
+
+> La condition initiale laissait passer certaines opérations non autorisées. Le contrôle dans la couche service permet de faire respecter la règle métier même lorsque le service est appelé depuis un autre composant.
+
+**Résultat final**
+
+> Quatre tests unitaires supplémentaires ont été ajoutés, dont `agent_cannot_create_an_agent`. Les restrictions de création ont été validées et les permissions de l'administrateur ont été préservées. Correction intégrée via la PR #5 du dépôt cartati-acquirer.
+
+---
+
+### Entrée 22 — Opposition bancaire et traçabilité du blocage (CFL-51)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Aya Darhmaoui | 2026-12-15 | CFL-51 | ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> M'aider à concevoir une fonctionnalité permettant au porteur de bloquer sa carte bancaire en cas de perte, en tenant compte du modèle existant, du service d'autorisation développé par mon coéquipier et des exigences de traçabilité.
+
+**Proposition de l'IA**
+
+> Ajouter une méthode métier `blockForLoss()` dans l'entité `Card`, un service transactionnel `CardBlockingService` et une entité `CardBlockingEvent` pour enregistrer les événements de blocage. Utiliser un verrouillage pessimiste lors de la récupération de la carte afin de gérer les opérations concurrentes.
+
+**Éléments conservés**
+
+> La transition du statut `ACTIVE` vers `BLOCKED`, la centralisation de la règle métier dans l'entité, l'enregistrement des événements d'audit et le verrouillage de la carte lors du traitement.
+
+**Éléments corrigés ou rejetés**
+
+> Le traitement a été adapté pour rendre les demandes répétées de blocage idempotentes. Une carte déjà bloquée conserve son statut sans générer un nouvel événement de blocage. Les statuts incompatibles sont également contrôlés.
+
+**Pourquoi ?**
+
+> Un client peut envoyer plusieurs fois une demande d'opposition, notamment en cas de problème réseau. Il fallait éviter les événements d'audit dupliqués et garantir la cohérence de l'état de la carte pendant une autorisation de paiement concurrente.
+
+**Résultat final**
+
+> Le blocage est enregistré en base de données avec l'identité de l'acteur, le motif, les statuts et la date de l'opération. Les nouvelles demandes de paiement utilisant une carte bloquée sont refusées avec le code `CARTE_BLOQUEE`. Fonctionnalité intégrée via la PR #8 du dépôt cartati-issuer.
+
+---
+
+### Entrée 23 — Sécurisation de l'opposition par JWT et vérification du propriétaire (CFL-51)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Aya Darhmaoui | 2026-12-15 | CFL-51 | ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> Déterminer comment identifier de manière sécurisée le client qui demande le blocage d'une carte et vérifier qu'il en est réellement le propriétaire, en réutilisant le mécanisme JWT développé dans le dépôt cartati-acquirer.
+
+**Proposition de l'IA**
+
+> Exploiter le claim `sub` du JWT pour récupérer l'identifiant de l'utilisateur authentifié, ajouter le champ `ownerUserId` dans l'entité `Account` et vérifier la correspondance entre cet identifiant et celui du propriétaire du compte associé à la carte. Ajouter un composant `JwtValidator` dans le service émetteur.
+
+**Éléments conservés**
+
+> La validation de la signature et de l'expiration du JWT, la vérification du rôle CLIENT, le contrôle du changement obligatoire du mot de passe et la comparaison entre l'identifiant authentifié et le propriétaire du compte.
+
+**Éléments corrigés ou rejetés**
+
+> La transmission d'un simple identifiant utilisateur fourni par le client a été écartée au profit de l'identité extraite du JWT signé. La gestion des erreurs a également été adaptée pour retourner HTTP 404 lorsqu'une carte appartient à un autre utilisateur.
+
+**Pourquoi ?**
+
+> Un identifiant fourni directement dans une requête peut être modifié. La validation du JWT permet de vérifier l'identité de l'appelant, tandis que le contrôle de propriété empêche un client d'agir sur la carte d'un autre porteur. Le retour HTTP 404 limite également la divulgation d'informations sur les cartes existantes.
+
+**Résultat final**
+
+> L'endpoint de blocage a été sécurisé avec le mécanisme JWT commun au projet. Les migrations Flyway V2 et V3 ont intégré la table d'audit et l'association entre le compte bancaire et son propriétaire. Des tests couvrent les jetons absents ou invalides, les rôles non autorisés et les demandes concernant la carte d'un autre utilisateur.
+
+---
+
+### Entrée 24 — Intégration de l'opposition à la Gateway et validation locale (CFL-51)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Aya Darhmaoui | 2026-12-16 | CFL-51 | ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> M'accompagner dans l'intégration de l'endpoint de blocage à la Gateway existante et dans la validation du parcours complet entre User Service, Eureka, Gateway et Issuer Service. Résoudre les problèmes de configuration rencontrés lors du lancement local.
+
+**Proposition de l'IA**
+
+> Ajouter une route Spring Cloud Gateway pour `POST /api/issuer/cards/{cardToken}/block` vers `lb://issuer-service`, réutiliser la configuration JWT existante et effectuer un test d'intégration avec un client fictif authentifié et une carte émise.
+
+**Éléments conservés**
+
+> Le routage dynamique via Eureka, la restriction de la route à la méthode POST, la réutilisation du mécanisme d'authentification existant et les tests HTTP effectués avec PowerShell.
+
+**Éléments corrigés ou rejetés**
+
+> Les configurations locales ont été adaptées à plusieurs conflits de ports. PostgreSQL utilisait déjà le port 5432 et Jenkins occupait le port 8080. Les instances PostgreSQL de test ont été configurées sur les ports 5433 et 5434. La configuration locale de la Gateway a également été adaptée.
+
+**Pourquoi ?**
+
+> Les conflits empêchaient le démarrage simultané des différents composants. Il fallait disposer d'un environnement fonctionnel pour vérifier les échanges entre les services sans perturber les autres applications installées sur la machine.
+
+**Résultat final**
+
+> Le parcours complet a été testé localement avec authentification, émission de carte, opposition via la Gateway et tentative de paiement après blocage. Le paiement a été refusé sans réservation de fonds. Les 79 tests de l'Issuer ont réussi. Modifications intégrées via les PR #15 de cartati-acquirer et #8 de cartati-issuer.
+
+---
+
+### Entrée 25 — Modélisation des cartes prépayées, recharge et gestion des plafonds (CFL-52)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Aya Darhmaoui | 2026-12-27 | CFL-52 | ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> M'aider à intégrer une carte prépayée disposant de son propre solde rechargeable dans le modèle existant, tout en conservant le fonctionnement des cartes classiques et virtuelles. Prévoir des plafonds différents selon le niveau d'identification du client.
+
+**Proposition de l'IA**
+
+> Étendre l'entité `Card` avec un solde prépayé, un solde réservé et un niveau `ANONYMOUS` ou `VERIFIED`. Ajouter un service de recharge transactionnel, un historique des recharges et une configuration externalisée des plafonds. Utiliser un identifiant de transaction unique pour éviter les doubles recharges.
+
+**Éléments conservés**
+
+> Les montants en `BigDecimal`, les échanges en centimes, les niveaux d'identification, les plafonds configurables, les contrôles de propriété, le débit du compte bancaire associé et l'historique des recharges. Les plafonds proposés par défaut sont de 2 000 MAD pour le niveau anonyme et de 20 000 MAD pour le niveau vérifié.
+
+**Éléments corrigés ou rejetés**
+
+> Les nouveaux champs ont été rendus spécifiques aux cartes prépayées afin de préserver les cartes existantes. Les montants des plafonds ont été externalisés dans la configuration de l'application. Une configuration Kotlin ajoutée accidentellement par IntelliJ pendant le développement a également été retirée du fichier `pom.xml`.
+
+**Pourquoi ?**
+
+> Les cartes classiques et virtuelles doivent conserver leur fonctionnement initial. Le cahier des charges ne précisait pas les valeurs exactes des plafonds, ce qui justifiait de les rendre configurables. Le projet étant développé en Java, les dépendances Kotlin ajoutées étaient inutiles.
+
+**Résultat final**
+
+> L'émission, la recharge et la vérification du niveau des cartes prépayées ont été intégrées dans `issuer-service`. Les migrations Flyway V10 et V11 assurent l'évolution du schéma et la création de l'historique des recharges. Les tests ont confirmé la gestion des plafonds et l'absence de double recharge lors du rejeu d'une transaction identique.
+
+---
+
+### Entrée 26 — Intégration des cartes prépayées au cycle de paiement (CFL-52)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Aya Darhmaoui | 2026-12-27 | CFL-52 | ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> Analyser les services d'autorisation, de confirmation OTP, d'annulation, de capture et de remboursement déjà développés par l'équipe afin d'y intégrer les cartes prépayées sans provoquer de double débit ni de découvert.
+
+**Proposition de l'IA**
+
+> Adapter les traitements financiers selon le type de carte. Pour une carte prépayée, réserver les fonds sur son propre solde lors de l'autorisation, libérer la réservation en cas d'annulation et débiter le montant effectivement capturé lors de la capture. Prévoir également le remboursement sur la carte.
+
+**Éléments conservés**
+
+> Le calcul du solde disponible par soustraction du montant réservé, le refus en cas de solde insuffisant, la libération des réservations, la gestion des captures partielles et l'idempotence des opérations. Les traitements existants des autres cartes ont été conservés.
+
+**Éléments corrigés ou rejetés**
+
+> La première version refusait un remboursement lorsque celui-ci entraînait un dépassement du plafond ou concernait une carte clôturée. Ces règles ont ensuite été revues par l'équipe dans les tickets CFL-73 et CFL-74. Les tests correspondants ont été adaptés.
+
+**Pourquoi ?**
+
+> Le plafond doit limiter les recharges volontaires. Un remboursement marchand doit pouvoir restituer au client une somme déjà dépensée, même lorsque le plafond est atteint. Si la carte est clôturée, le remboursement doit être versé sur le compte bancaire associé.
+
+**Résultat final**
+
+> Les cartes prépayées ont été intégrées au cycle complet de paiement. Les tests couvrent les autorisations, les réservations, les annulations, les captures partielles ou intégrales et les remboursements. Implémentation initiale intégrée via la PR #38 de cartati-issuer, puis complétée par la PR #39.
+
+---
+
+### Entrée 27 — Clôture sécurisée et restitution du solde d'une carte prépayée (CFL-52)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Aya Darhmaoui | 2026-12-27 | CFL-52 | ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> Concevoir un mécanisme permettant au propriétaire d'une carte prépayée de la clôturer et de récupérer son solde restant sur son compte bancaire, tout en évitant les doubles remboursements et les opérations non autorisées.
+
+**Proposition de l'IA**
+
+> Ajouter une méthode `closePrepaid()` dans l'entité `Card`, un service transactionnel `PrepaidClosureService` et un contrôleur REST sécurisé par JWT. Verrouiller la carte puis le compte bancaire, vérifier les réservations en cours et restituer le solde avant de finaliser la clôture.
+
+**Éléments conservés**
+
+> La restitution intégrale du solde restant, le passage au statut `CANCELLED`, la vérification du propriétaire, le contrôle de l'état du compte bancaire et l'idempotence des demandes de clôture. Les cartes bloquées ou expirées peuvent également être clôturées sous réserve des contrôles métier.
+
+**Éléments corrigés ou rejetés**
+
+> Des contrôles supplémentaires ont été ajoutés après analyse des cas limites. La clôture est refusée lorsqu'un paiement possède encore une réservation. Le changement de propriétaire d'un compte déjà associé à une carte prépayée non clôturée a également été restreint dans `AccountService`.
+
+**Pourquoi ?**
+
+> Une clôture pendant un paiement en attente pourrait provoquer une incohérence lors de la capture. Le changement de propriétaire risquait également de donner à un autre utilisateur l'accès au solde prépayé. Ces situations nécessitaient des contrôles complémentaires dans la couche métier.
+
+**Résultat final**
+
+> L'endpoint `POST /api/v1/cardholder/cards/{cardToken}/close` a été intégré. Les tests vérifient la restitution du solde, les demandes répétées, les cartes bloquées ou expirées, les paiements en attente, les permissions JWT et les restrictions de changement de propriétaire.
+
+---
+
+### Entrée 28 — Tests de concurrence et validation de l'intégrité des soldes (CFL-52)
+
+| Auteur | Date | Ticket | Outil IA |
+|---|---|---|---|
+| Aya Darhmaoui | 2026-12-27 | CFL-52 | ChatGPT (OpenAI) |
+
+**Demande adressée à l'IA**
+
+> M'aider à construire des tests de concurrence permettant de vérifier qu'une recharge et un paiement simultanés produisent un solde correct, conformément aux critères d'acceptation du ticket CFL-52. Vérifier également les risques de découvert et de double remboursement.
+
+**Proposition de l'IA**
+
+> Utiliser Testcontainers avec PostgreSQL 16, un `ExecutorService` composé de deux threads et une `CyclicBarrier` pour synchroniser le démarrage des opérations. Relire les soldes en base après chaque scénario et vérifier les résultats attendus.
+
+**Éléments conservés**
+
+> L'utilisation de PostgreSQL dans un conteneur temporaire, l'exécution des opérations dans des transactions indépendantes, les délais maximums d'attente et les assertions sur le solde disponible, le solde réservé et le solde du compte bancaire.
+
+**Éléments corrigés ou rejetés**
+
+> L'utilisation exclusive de la base H2 a été écartée pour les tests de concurrence. Les tests ont été adaptés à la configuration Testcontainers déjà utilisée dans le projet. L'annotation `@Transactional` au niveau de la classe de test a été évitée afin que les deux threads puissent accéder aux données enregistrées.
+
+**Pourquoi ?**
+
+> Le comportement des verrous peut différer entre H2 et PostgreSQL. Il était nécessaire de vérifier les opérations concurrentes avec le même moteur de base de données que celui utilisé par l'application et de s'assurer que les tests étaient réellement exécutés.
+
+**Résultat final**
+
+> Quatre scénarios de concurrence ont été validés avec PostgreSQL : recharge et paiement simultanés, recharge et capture simultanées, deux paiements dépassant ensemble le solde disponible et deux demandes de clôture simultanées. Pour une carte contenant 300 MAD, une recharge de 100 MAD et un paiement de 70 MAD ont produit un solde final de 330 MAD. La validation globale avec `mvn clean verify` a donné 323 tests réussis, sans échec, erreur de test ni test ignoré. Travail intégré via la PR #38 du dépôt cartati-issuer.
