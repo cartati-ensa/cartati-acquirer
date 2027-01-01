@@ -281,7 +281,9 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 > La structure proposée, appliquée au projet sous forme de patch, puis les corrections ci-dessous.
 >
-> À compléter par Tifawt : ce qui a été vérifié ou modifié pendant la relecture.
+> le code a été comparé aux critères du ticket (annulation avant capture, remboursement après, cumul inférieur ou égal au montant capturé, passage par B jusqu'à C) et aux règles communes du cahier des charges (idempotence, `transactionId` dans les logs, montants en `BigDecimal`, jamais de second débit après un timeout). Sur un 409, l'état de la transaction est relu avant d'afficher une erreur, comme demandé dans le ticket.
+>
+> Le build Jenkins de la branche CFL-58 a réussi les tests du `merchant-service` (127), du socle (26) et du front (70). Il n'a échoué qu'à l'étape « Contrats C->B->A », dans `issuer-service`, sur la référence d'émetteur épinglée (`7b1911b`) : l'erreur ne vient pas du code de ce ticket, et elle a été signalée à l'équipe Issuer.
 
 **Éléments corrigés ou rejetés**
 
@@ -298,7 +300,9 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 > Tests réussis en local : 127 backend, 70 front et 6 de contrat A → B. Le parcours réel A → B → C sur la VM reste à vérifier après le déploiement.
 >
-> À compléter par Tifawt : numéros du commit et de la PR.
+> Limite connue : dans les chemins capture, remboursement et annulation après timeout, certaines lignes de log ont encore un `transactionId` vide dans le contexte de log (MDC). À corriger avant la soutenance.
+>
+
 
 ---
 
@@ -323,7 +327,7 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 > La structure proposée et les deux formats d'export, CSV et PDF.
 >
-> À compléter par Tifawt : ce qui a été vérifié ou modifié pendant la relecture.
+> le critère du ticket est « CSV ou PDF ». Les deux formats ont été gardés pour couvrir les deux lectures du critère. Les totaux par statut sont calculés côté serveur en `BigDecimal`, et le jour est borné en UTC (règle des dates ISO 8601 UTC du cahier des charges). Le CSV et le PDF affichent les mêmes montants que l'écran, puisqu'ils viennent de la même réponse du serveur.
 
 **Éléments corrigés ou rejetés**
 
@@ -341,7 +345,7 @@ Projet SOA CARTATI · Équipes : **Acquirer** (CFL), **Switch**, **Issuer**
 
 > Tests réussis en local : 132 backend et 79 front. Les téléchargements PDF et CSV ont été essayés dans Chrome en mode démo. L'essai avec le vrai backend sur la VM reste à faire après le déploiement.
 >
-> À compléter par Tifawt : numéros du commit et de la PR.
+
 
 ---
 
